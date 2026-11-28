@@ -53,7 +53,7 @@ wsbsd_macdeps_start()
 	for f in /tmp/big/sl/LaunchAgents/*.plist; do [ -f "$f" ] && sed -i '' 's#<string>/usr/lib/dyld</string>##' "$f"; done
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
 	[ -d /System/Volumes/System/Applications ] && mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
-	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 kern.darwinator.fast_sleep_ms=5 >/dev/null
+	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
 	binmiscctl disable macho64 >/dev/null 2>&1; binmiscctl disable machofat >/dev/null 2>&1
 	echo "wsbsd_macdeps: the Mac's dyld and shared cache are in place"
 }
