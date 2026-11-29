@@ -26,6 +26,7 @@ wsbsd_macdeps_start()
 	cp -a /System/Library/. /tmp/big/sl/ && cp -a /usr/lib/. /tmp/big/ul/ || return 0
 	ln -sf /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld /tmp/big/sl/dyld
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
+	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
 	[ -f /System/Volumes/cfprefsd ] && install -m 755 /System/Volumes/cfprefsd /tmp/big/cfprefsd		# the Mac's preferences daemon: without it every CFPreferences call of a program of the Mac waits
 	[ -d /System/Volumes/Fonts ] && cp /System/Volumes/Fonts/* /tmp/big/sl/Fonts/ 2>/dev/null
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
@@ -53,6 +54,9 @@ wsbsd_macdeps_start()
 	done
 	# the agents start their programs through /usr/lib/dyld (the ELF launcher of the image): the Mac's dyld cannot start our ELF programs, and the kernel starts a Mach-O one by itself now
 	for f in /tmp/big/sl/LaunchAgents/*.plist; do [ -f "$f" ] && sed -i '' 's#<string>/usr/lib/dyld</string>##' "$f"; done
+	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, rc.d/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
+	# unbound context became a full-screen window that took every click, windows could not be moved)
+	[ -f /usr/libexec/pearos/jobs/com.apple.Dock.agent.plist ] && rm -f /tmp/big/sl/LaunchAgents/com.apple.Dock.agent.plist
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
 	[ -d /System/Volumes/System/Applications ] && mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
 	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
