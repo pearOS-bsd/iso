@@ -41,7 +41,8 @@ wsbsd_macstack_start()
 	  # coreservicesd, configd, DiskArbitration / containermanagerd: stand-ins without which the Mac's AppKit does not finish NSApplication init (found with ControlCenter, 2026-11-28)
 	  # the menu-bar items (Wi-Fi, Control Center, clock) are drawn by ControlCenter, as on the Mac; SystemUIServer (apps/topbar) steps aside while it runs
 	  # CC_NO_SYSTEM_SERVICES: the daemons behind CoreWLAN, IOBluetooth, MediaRemote ... do not exist yet (a call into them never returns while holding dyld's lock); CC_LISTEN_ONLY: pearOS' event taps are listen-only
-	  daemon -u $U -f -o /var/log/ControlCenter.log env HOME=$H USER=$U LOGNAME=$U WS_SOCKET=$WS_SOCKET CC_NO_SYSTEM_SERVICES=1 CC_LISTEN_ONLY=1 $CCRUN $LIBX/ControlCenter.app/Contents/MacOS/ControlCenter
+	  # ControlCenter is the launchd job com.apple.controlcenter ($LIBX/jobs, apps/controlcenter-cocoa/launchd): started directly only by an image without that job
+	  [ -f $LIBX/jobs/com.apple.controlcenter.plist ] || daemon -u $U -f -o /var/log/ControlCenter.log env HOME=$H USER=$U LOGNAME=$U WS_SOCKET=$WS_SOCKET CC_NO_SYSTEM_SERVICES=1 CC_LISTEN_ONLY=1 $CCRUN $LIBX/ControlCenter.app/Contents/MacOS/ControlCenter
 	) &
 }
 wsbsd_macstack_stop()
