@@ -41,6 +41,8 @@ wsbsd_macdeps_start()
 			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
 		done
 	done
+	# the SF Symbols catalogs: the Mac has /System/Library/CoreServices/CoreGlyphs*.bundle as links into SFSymbols.framework (macdeps/framework-resources.sh brings the bundles)
+	for b in CoreGlyphs CoreGlyphsPrivate; do [ -d /tmp/big/sl/PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle ] && mkdir -p /tmp/big/sl/CoreServices && ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle /tmp/big/sl/CoreServices/$b.bundle; done
 	# (an Info.plist of the image that names an executable belongs to a program of our own that lives there, as the session's Dock and Finder: it stays; a skeleton's is replaced)
 	for b in /System/Volumes/System/Library/CoreServices/*.app; do
 		[ -d "$b" ] || continue
