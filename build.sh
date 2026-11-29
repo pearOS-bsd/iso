@@ -19,7 +19,8 @@ pear_fetch() {   # repo ref dir
 }
 pear_repo() {    # NAME [CHECKOUT]: the directory of a repository: the checkout given in the variable (D_DIR=..., SKYLIGHT_DIR=...), else fetched (PEAR_REF: the branch, default main)
 	if [ -n "$2" ] && [ -d "$2" ]; then echo "$2"; return 0; fi
-	d="$WORK/repos/$1"; [ -n "$(ls -A "$d" 2>/dev/null)" ] || pear_fetch "$1" "${PEAR_REF:-main}" "$d" || { echo "pearOS-bsd/$1 could not be fetched" >&2; return 1; }
+	d="$WORK/repos/$1"; [ -n "$PEAR_FRESH" ] && [ -z "$(eval echo \$PEAR_FRESHED_$1)" ] && { rm -rf "$d"; eval "PEAR_FRESHED_$1=1"; }	# PEAR_FRESH=1: fetch again (a WORK of an earlier build keeps its copies, which may be old)
+	[ -n "$(ls -A "$d" 2>/dev/null)" ] || pear_fetch "$1" "${PEAR_REF:-main}" "$d" || { echo "pearOS-bsd/$1 could not be fetched" >&2; return 1; }
 	echo "$d"
 }
 # every repository pearOS is made of (github.com/pearOS-bsd): the daemons, the protocol, the window server, AppKit and the launcher, the frameworks, the programs
