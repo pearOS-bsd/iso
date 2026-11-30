@@ -148,6 +148,10 @@ echo "== 4. the macOS layout"
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 python3 "$HERE/tools/macfs.py" skeleton "$ROOT" "$HERE/manifest"
 python3 "$HERE/tools/macfs.py" install "$ROOT" "$HERE/manifest" "$HERE/components.json"
+# the data of /usr/share that the Mac's libraries read (ICU's break iterators and collation: icudt*.dat, CoreNLP's language identifier: langid.inv; without them Spotlight
+# aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
+# directories become links to it
+for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
 # the demo account: a few folders and files on the Desktop and a folder with many mixed files (the rc script copies this into the home of the session)
 rm -rf "$ROOT/Library/User Template"; python3 "$HERE/tools/mkdemo.py" "$ROOT/Library/User Template" || echo "NOTE: the demo content was not made"; : > "$ROOT/Library/User Template/.zshrc"
 # /private/{etc,var,tmp} next to /etc /var /tmp (the Mac has the first as the real places and the others as links; here both are real)
