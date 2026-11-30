@@ -148,10 +148,6 @@ echo "== 4. the macOS layout"
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 python3 "$HERE/tools/macfs.py" skeleton "$ROOT" "$HERE/manifest"
 python3 "$HERE/tools/macfs.py" install "$ROOT" "$HERE/manifest" "$HERE/components.json"
-# the data of /usr/share that the Mac's libraries read (ICU's break iterators and collation: icudt*.dat, CoreNLP's language identifier: langid.inv; without them Spotlight
-# aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
-# directories become links to it
-for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
 # the demo account: a few folders and files on the Desktop and a folder with many mixed files (the rc script copies this into the home of the session)
 rm -rf "$ROOT/Library/User Template"; python3 "$HERE/tools/mkdemo.py" "$ROOT/Library/User Template" || echo "NOTE: the demo content was not made"; : > "$ROOT/Library/User Template/.zshrc"
 # /private/{etc,var,tmp} next to /etc /var /tmp (the Mac has the first as the real places and the others as links; here both are real)
@@ -378,6 +374,10 @@ for d in etc private/etc; do cp "$ROOT/usr/share/zoneinfo/UTC" "$ROOT/$d/localti
 for need in "$ROOT/usr/local/share/icu" "$ROOT/etc/localtime" "$ROOT/usr/local/lib/libicudata.so.76"; do [ -e "$need" ] || { echo "image check failed, missing: $need"; exit 1; }; done
 grep -E '^ttyv0' "$ROOT/etc/ttys" | grep -qE '[[:space:]]off([[:space:]]|$)' || { echo "image check failed: ttyv0 still has a getty"; grep -E '^ttyv0' "$ROOT/etc/ttys"; exit 1; }
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
+# the data of /usr/share that the Mac's libraries read (ICU's break iterators and collation: icudt*.dat, CoreNLP's language identifier: langid.inv; without them Spotlight
+# aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
+# directories become links to it (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image)
+for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
