@@ -1,0 +1,29 @@
+#!/bin/sh
+# PROVIDE: wsbsd_metal
+# REQUIRE: mountcritlocal wsbsd_macdeps
+# BEFORE: wsbsd_launchd wsbsd_macstack macdesktop
+# KEYWORD: shutdown nojail
+# Metal for the Mac's programs: pear-metal-helper (github.com/pearOS-bsd/metal2vulkan, branch pearos, GPL-2.0-or-later: a separate program, its licence and
+# source in /usr/local/share/licenses/pear-metal-helper) runs the Metal work of /System/Library/Extensions/PearMetalDriver.bundle (Metal repository, BSD) on a
+# Vulkan device (Mesa: the GPU's driver, else lavapipe on the CPU), behind the socket /var/run/pear-metal.sock.  Apple's Metal.framework (from the cache disk)
+# finds the driver through darwinator's IOAccelerator node.  WindowServer's glass and IconServices' layered icons need it.
+. /etc/rc.subr
+name="wsbsd_metal"
+rcvar="wsbsd_metal_enable"
+H=/usr/local/libexec/pear-metal-helper
+pidfile="/var/run/pear-metal-helper.pid"
+start_cmd="wsbsd_metal_start"
+stop_cmd="wsbsd_metal_stop"
+wsbsd_metal_start()
+{
+	[ -x $H ] || return 0
+	rm -f /var/run/pear-metal.sock
+	daemon -f -p $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
+}
+wsbsd_metal_stop()
+{
+	[ -f $pidfile ] && kill "$(cat $pidfile)" 2>/dev/null; rm -f $pidfile /var/run/pear-metal.sock
+}
+load_rc_config $name
+: ${wsbsd_metal_enable:="YES"}
+run_rc_command "$1"

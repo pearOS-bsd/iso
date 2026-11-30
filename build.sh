@@ -31,6 +31,8 @@ QC_DIR=$(pear_repo QuartzCore "$QUARTZCORE_DIR") || exit 1;               COREUI
 LS_DIR=$(pear_repo LaunchServices "$LAUNCHSERVICES_DIR") || exit 1;       APPS_DIR=$(pear_repo apps "$APPS_DIR") || exit 1
 IS_DIR=$(pear_repo IconServices "$ICONSERVICES_DIR") || exit 1
 METAL_DIR=$(pear_repo Metal "$METAL_DIR") || exit 1                 # client/pmwc.c: WindowServer draws the glass with QuartzCore's shaders through the Metal helper
+# pear-metal-helper: the GPL fork github.com/pearOS-bsd/metal2vulkan (branch pearos), its own repository; a separate program in the image (licence and source below)
+M2V_DIR=$(_r="$PEAR_REF"; PEAR_REF=pearos; pear_repo metal2vulkan "$METAL2VULKAN_DIR"; PEAR_REF="$_r") || M2V_DIR=""
 export SKYLIGHT_DIR D_DIR; export WINDOWSERVER_DIR="$WSRV_DIR"
 # the workspace: the layout the build scripts were written for (wsbsd/<module>, the programs next to it), made of links to the repositories
 W="$WORK/ws"; rm -rf "$W"; mkdir -p "$W/wsbsd"; WS="$W/wsbsd"; export GITHUB_WORKSPACE="$W"
@@ -69,6 +71,13 @@ done
 # the window server twice: WindowServer = DRM/KMS display + OpenGL ES compositor (Mesa; used when a GPU driver is loaded), wsd-fb = the console framebuffer + software compositor (no GPU driver: EFI GOP, VMs, NVIDIA).
 # The rc script starts WindowServer first and falls back to wsd-fb when it cannot get a display; WindowServer itself falls back to the software compositor when EGL / GLES2 cannot be initialised.
 pkg info -e mesa-libs >/dev/null 2>&1 || pkg install -y mesa-libs mesa-dri libdrm >/dev/null 2>&1 || true
+# Metal: pear-metal-helper (Rust, the stable Rust of the packages) and the Vulkan loader; Mesa's Vulkan drivers (lavapipe, Intel, AMD) come with mesa-dri
+pkg info -e vulkan-loader >/dev/null 2>&1 || pkg install -y vulkan-loader >/dev/null 2>&1 || true
+pkg info -e rust >/dev/null 2>&1 || pkg install -y rust >/dev/null 2>&1 || true
+if [ -n "$M2V_DIR" ] && [ -f "$M2V_DIR/scripts/pearos-helper-build.sh" ]; then
+	install -d /usr/local/libexec
+	TMPDIR="$WORK" sh "$M2V_DIR/scripts/pearos-helper-build.sh" /usr/local/libexec >"$WORK/m2v.log" 2>&1 && echo "pear-metal-helper built" || { echo "NOTE: pear-metal-helper did not build (see $WORK/m2v.log)"; tail -5 "$WORK/m2v.log"; }
+else echo "NOTE: pearOS-bsd/metal2vulkan not fetched: no Metal in the image"; fi
 (cd "$WSRV_DIR" && gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" fb >/dev/null && install -d /usr/local/sbin && install -m 755 WindowServer /usr/local/sbin/wsd-fb && { gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" full >"$WORK/wsd-full.log" 2>&1 && install -m 755 WindowServer /usr/local/sbin/WindowServer || { echo "NOTE: gmake full failed (no Mesa / libdrm?), WindowServer is the framebuffer build"; tail -5 "$WORK/wsd-full.log"; install -m 755 wsd-fb /usr/local/sbin/WindowServer 2>/dev/null || cp /usr/local/sbin/wsd-fb /usr/local/sbin/WindowServer; }; } && gmake wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor >/dev/null && install -d /usr/local/bin && install -m 755 wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor /usr/local/bin/)
 (install -d /usr/local/bin; cc -O2 -o /usr/local/bin/dmgtool "$WS/dmg/dmgtool.c" -lz -lbz2 2>"$WORK/dmgtool.log" || echo "NOTE: dmgtool did not build"; cd "$WSRV_DIR/src" && for f in client compositor_sw region ipc evrec buffer; do cc -O2 -fPIC -std=c99 -D_DEFAULT_SOURCE -I"$WSRV_DIR/include" -I"$SKYLIGHT_DIR/include" -c $f.c -o "$WORK/ws_$f.o"; done; cc -shared -o /usr/local/lib/libwsclient.so "$WORK"/ws_*.o -lm)
 sh "$WS/sdk/build-compat.sh" "$WORK/compat" > "$WORK/compat.log" 2>&1; install -m 755 "$WORK/compat/libwsbsdcompat.so" /usr/local/lib/libwsbsdcompat.so; install -m 755 "$WORK/compat/libQuartzCore.so" /usr/local/lib/libQuartzCore.so
@@ -116,7 +125,7 @@ mkdir -p "$ROOT/usr/local"
 PDFLIBS="$(cd / && ls usr/local/lib/libpoppler-glib.so* usr/local/lib/libEGL_mesa.so* usr/local/lib/libGLX_mesa.so* 2>/dev/null)"   # libEGL_mesa / libGLX_mesa: the Mesa vendor libraries libglvnd dlopens (without them eglGetPlatformDisplay fails with EGL_BAD_PARAMETER and no GL compositor starts)
 echo "$PDFLIBS" | grep -q libEGL_mesa || echo "NOTE: libEGL_mesa.so is not installed, the GL compositor cannot start"
 true   # dlopen'ed by PDFImage.m: the dependency scan below follows them
-tar -C / -cf - $PDFLIBS usr/local/GNUstep usr/local/sbin/lsof usr/local/sbin/WindowServer usr/local/sbin/wsd-fb usr/local/lib/dri usr/local/lib/gbm usr/local/share/glvnd usr/local/share/drirc.d usr/local/sbin/spctl usr/local/bin usr/local/libexec/dyld usr/local/lib/libwsclient.so usr/local/lib/libwsbsdcompat.so usr/local/lib/libQuartzCore.so usr/local/share/fonts usr/local/etc/fonts usr/local/share/wsbsd usr/local/bin/zsh usr/local/bin/sudo usr/local/libexec/sudo usr/local/lib/sudo usr/local/share/zsh usr/local/share/zsh-autosuggestions usr/local/lib/zsh usr/local/share/icu usr/local/lib/libicudata.so usr/local/lib/libicudata.so.76 usr/local/lib/libicudata.so.76.1 2>/dev/null | tar -C "$ROOT" -xpf -
+tar -C / -cf - $PDFLIBS usr/local/GNUstep usr/local/sbin/lsof usr/local/sbin/WindowServer usr/local/sbin/wsd-fb usr/local/lib/dri usr/local/lib/gbm usr/local/share/glvnd usr/local/share/drirc.d usr/local/sbin/spctl $(cd / && ls -d usr/local/libexec/pear-metal-helper usr/local/lib/libvulkan.so* usr/local/lib/libvulkan_*.so usr/local/share/vulkan 2>/dev/null) usr/local/bin usr/local/libexec/dyld usr/local/lib/libwsclient.so usr/local/lib/libwsbsdcompat.so usr/local/lib/libQuartzCore.so usr/local/share/fonts usr/local/etc/fonts usr/local/share/wsbsd usr/local/bin/zsh usr/local/bin/sudo usr/local/libexec/sudo usr/local/lib/sudo usr/local/share/zsh usr/local/share/zsh-autosuggestions usr/local/lib/zsh usr/local/share/icu usr/local/lib/libicudata.so usr/local/lib/libicudata.so.76 usr/local/lib/libicudata.so.76.1 2>/dev/null | tar -C "$ROOT" -xpf -
 mkdir -p "$ROOT/usr/sbin"; ln -sf /usr/local/sbin/lsof "$ROOT/usr/sbin/lsof"       # where the Mac's applications look for it
 # guest tools of VMware and VirtualBox (before the library scan, which then follows their dependencies)
 sh "$HERE/tools/guesttools.sh" "$ROOT" || echo "NOTE: guest tools failed"
@@ -311,6 +320,24 @@ if [ -f "$IS_DIR/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwin
 		install -d "$ROOT/usr/libexec/pearos"; install -m 755 "$WORK/is-out/iconservicesagent" "$WORK/is-out/iconservicesd" "$ROOT/usr/libexec/pearos/"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$IS_DIR"/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; echo "IconServices built"
 	else echo "NOTE: IconServices did not build (see $WORK/is.log)"; tail -5 "$WORK/is.log"; fi
 else echo "NOTE: IconServices not built (needs the IconServices repository, the open SDK and darwinator)"; fi
+# Metal (github.com/pearOS-bsd/Metal): PearMetalDriver.bundle, the Metal driver Apple's Metal.framework loads (darwinator's IOAccelerator node names it), built here
+# without a Mac (driver/build-bsd.sh); it talks to pear-metal-helper (rc.d/wsbsd_metal).  The helper is GPL-2.0-or-later (pearOS-bsd/metal2vulkan): a separate
+# program; its licence texts go with it and the exact source it was built from is written next to the ISO (pear-metal-helper-source.tar.xz) for the release.
+if [ -f "$METAL_DIR/driver/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwinator" ]; then
+	MTW="$WORK/mtw"; rm -rf "$MTW"; mkdir -p "$MTW"; put "$METAL_DIR" "$MTW/Metal"; put "$APPS_DIR" "$MTW/apps"; ln -s "$SDK_DIR" "$MTW/SDK"; ln -s "$WORK/darwinator" "$MTW/darwinator"
+	if SDK_WORK="$WORK/oss" sh "$MTW/Metal/driver/build-bsd.sh" "$WORK/mtl-out" >"$WORK/mtl.log" 2>&1 && [ -f "$WORK/mtl-out/PearMetalDriver.bundle/Contents/MacOS/PearMetalDriver" ]; then
+		install -d "$ROOT/System/Library/Extensions"; rm -rf "$ROOT/System/Library/Extensions/PearMetalDriver.bundle"; cp -R "$WORK/mtl-out/PearMetalDriver.bundle" "$ROOT/System/Library/Extensions/"
+	else echo "NOTE: PearMetalDriver did not build (see $WORK/mtl.log)"; tail -5 "$WORK/mtl.log"; fi
+fi
+if [ -x "$ROOT/usr/local/libexec/pear-metal-helper" ] && [ -n "$M2V_DIR" ]; then
+	L="$ROOT/usr/local/share/licenses/pear-metal-helper"; install -d "$L"
+	for f in LICENSE LICENSE-GPL-2.0 LICENSE-GPL-3.0 LICENSE-LGPL-3.0 PEAROS.md; do [ -f "$M2V_DIR/$f" ] && install -m 644 "$M2V_DIR/$f" "$L/"; done
+	printf 'pear-metal-helper: GPL-2.0-or-later (a fork of steelbrain/metal2vulkan, GPL-2.0-or-later OR LGPL-3.0-or-later).
+Source: https://github.com/pearOS-bsd/metal2vulkan (branch pearos); the exact source of this build: pear-metal-helper-source.tar.xz, published with this ISO.
+' > "$L/SOURCE"
+	(cd "$M2V_DIR" && tar --exclude=./target --exclude=./.git -cJf "$OUT/pear-metal-helper-source.tar.xz" .) && echo "pear-metal-helper source: $OUT/pear-metal-helper-source.tar.xz"
+	for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_metal" "$ROOT/$d/rc.d/wsbsd_metal"; done
+fi
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macstack" "$ROOT/$d/rc.d/wsbsd_macstack"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_launchd" "$ROOT/$d/rc.d/wsbsd_launchd"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_machrun" "$ROOT/$d/rc.d/wsbsd_machrun"; done

@@ -114,3 +114,7 @@ libsrt	mpl	MPL-2.0
 libinotify	mit	MIT
 libcxxrt	bsd	BSD-2
 libmd	bsd	BSD
+libvulkan	apache	the Vulkan loader (vulkan-loader): pear-metal-helper loads it
+libvulkan_lvp	mit	Mesa lavapipe (the CPU Vulkan driver)
+libvulkan_intel	mit	Mesa ANV
+libvulkan_radeon	mit	Mesa RADV
