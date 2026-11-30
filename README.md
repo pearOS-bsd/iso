@@ -23,3 +23,5 @@ The programs of the Mac (our Control Center, Terminal ...) run on the Mac's own 
 * Control Center (apps/controlcenter-cocoa, Mac side) answers the click on the bar's item through an event tap; the top bar has no Control Center of its own (the GNUstep one was removed 2026-11-28).
 * Testing without a window: `DISPLAY_OPT=none RES=1920x1080 sh tools/run-vm.sh ...` gives a screen of exactly that size (a GTK window forces its own size); `screendump` through the monitor socket, keys with `sendkey`, serial login on the socket.  Log in: Return on the account, `pear`, Return.
 * The window server uses its software compositor when EGL's renderer is llvmpipe (CPU): faster than GL on the CPU.
+
+**dyld (2026-12-01):** the image carries pearOS' own `dyld` (built by `build.sh` from Apple's open source, github.com/pearOS-bsd/dyld) in `/usr/libexec/pearos/`.  `rc.d/wsbsd_macdeps` puts it in place of the Mac's `/usr/lib/dyld` (the copy in memory) when `dyldcheck` runs with it, else keeps the Mac's; `wsbsd_pear_dyld_enable="NO"` turns it off.  The cache disk is still needed (shared cache, fonts).

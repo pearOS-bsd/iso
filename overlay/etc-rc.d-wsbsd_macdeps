@@ -74,8 +74,20 @@ wsbsd_macdeps_start()
 	[ -d /System/Volumes/System/Applications ] && mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
 	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
 	binmiscctl disable macho64 >/dev/null 2>&1; binmiscctl disable machofat >/dev/null 2>&1
-	echo "wsbsd_macdeps: the Mac's dyld and shared cache are in place"
+	# pearOS' own dyld (/usr/libexec/pearos/dyld, built from Apple's open source) takes the place of the Mac's when it runs the check with this machine's shared
+	# cache; if the check fails, or wsbsd_pear_dyld_enable="NO", the Mac's stays.  (/usr/lib is the copy in memory: nothing on a disk changes.)
+	USEDYLD="the Mac's"
+	if checkyesno wsbsd_pear_dyld_enable && [ -x /usr/libexec/pearos/dyld ] && [ -x /usr/libexec/pearos/dyldcheck ]; then
+		if install -m 755 /usr/libexec/pearos/dyld /usr/lib/dyld && timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/dyldcheck.log 2>&1; then
+			USEDYLD="pearOS'"
+		else
+			install -m 755 /System/Volumes/dyld /usr/lib/dyld
+			echo "wsbsd_macdeps: pearOS' dyld failed the check (/var/log/dyldcheck.log): using the Mac's"
+		fi
+	fi
+	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
 }
 load_rc_config $name
 : ${wsbsd_macdeps_enable:=YES}
+: ${wsbsd_pear_dyld_enable:=YES}
 run_rc_command "$1"
