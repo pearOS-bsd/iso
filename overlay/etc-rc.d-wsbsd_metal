@@ -18,7 +18,8 @@ wsbsd_metal_start()
 {
 	[ -x $H ] || return 0
 	rm -f /var/run/pear-metal.sock
-	daemon -f -p $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
+	mkdir -p /var/cache/pear-metal	# the shader cache ($XDG_CACHE_HOME/metal2vulkan; without it the helper looked in /.cache, read-only, and every device request failed)
+	env XDG_CACHE_HOME=/var/cache/pear-metal daemon -f -p $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
 }
 wsbsd_metal_stop()
 {

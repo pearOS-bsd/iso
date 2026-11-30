@@ -49,6 +49,10 @@ wsbsd_macdeps_start()
 		[ -d /System/Volumes/System/Library/$k ] || continue
 		( cd /System/Volumes/System/Library/$k && find . -type f ) | sed "s,^\./,," | while read -r f; do
 			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
+			# the image's frameworks have real directories (no links) for Resources and Versions/Current: NSBundle looks there (RenderBox's default.metallib), so the file goes there too
+			case "$f" in *.framework/Versions/*/Resources/*) fw="${f%%.framework/*}.framework"; rest="${f#*.framework/Versions/*/Resources/}"
+				case "$rest" in */*) rd="${rest%/*}" ;; *) rd=. ;; esac
+				for t in Resources Versions/Current/Resources; do [ -d "/tmp/big/sl/$k/$fw/$t" ] && mkdir -p "/tmp/big/sl/$k/$fw/$t/$rd" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$fw/$t/$rest"; done ;; esac
 		done
 	done
 	# the SF Symbols catalogs: the Mac has /System/Library/CoreServices/CoreGlyphs*.bundle as links into SFSymbols.framework (macdeps/framework-resources.sh brings the bundles)
