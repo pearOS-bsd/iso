@@ -33,6 +33,15 @@ wsbsd_macdeps_start()
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
 	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
 	[ -d /System/Volumes/System/Library/FeatureFlags ] && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/	# the Mac's feature flags (macdeps/feature-flags.sh): os_feature_enabled reads them
+	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
+	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
+	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
+	for k in "Keyboard Layouts" CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle; do
+		[ -d "/System/Volumes/System/Library/$k" ] || continue
+		( cd "/System/Volumes/System/Library/$k" && find . -type f ) | sed "s,^\./,," | while read -r f; do
+			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
+		done
+	done
 	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
 	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
 	# (links to the read-only disk, not copies: QuartzCore's default.metallib alone is 153 MB and the tmpfs holds the whole of /System/Library)
