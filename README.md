@@ -25,3 +25,8 @@ The programs of the Mac (our Control Center, Terminal ...) run on the Mac's own 
 * The window server uses its software compositor when EGL's renderer is llvmpipe (CPU): faster than GL on the CPU.
 
 **dyld (2026-12-01):** the image carries pearOS' own `dyld` (built by `build.sh` from Apple's open source, github.com/pearOS-bsd/dyld) in `/usr/libexec/pearos/`.  `rc.d/wsbsd_macdeps` puts it in place of the Mac's `/usr/lib/dyld` (the copy in memory) when `dyldcheck` runs with it, else keeps the Mac's; `wsbsd_pear_dyld_enable="NO"` turns it off.  The cache disk is still needed (shared cache, fonts).
+
+## End-to-end run of 2026-12-01 (QEMU, owner's cache disk, image 26.12)
+Passed: our dyld in use (`dyldcheck`); Dock, Spotlight (Cmd-Space), Control Center (panel opens); one menu bar (SystemUIServer's, the cache disk of the test has no SF Symbols); Bonjour for a Mac program (`d/bsd/mdnsd/check`); our CoreFoundation passes `cfcheck` (it is in `/usr/local/lib/pearos-cf`, the system uses Apple's); Metal compute and render (`wsbsd_metal` started by hand, it is off by default).
+Open: 4 Dock icons broken in 1 of 2 boots (intermittent, cause unknown); `lsd` crashes in some boots (seen with the Mac's dyld too); a click on the Spotlight icon of the bar did not open it.
+
