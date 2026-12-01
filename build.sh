@@ -250,6 +250,15 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/t
 	else echo "NOTE: CoreFoundation did not build (see $WORK/cf.log)"; tail -5 "$WORK/cf.log"; fi
 else echo "NOTE: CoreFoundation not built (needs dyld's build and the CoreFoundation repository)"; fi
 # The launchd of pearOS (a Mach-O program from d/darwin/launchd, built with clang and ld64.lld: the llvm package on the build machine): it serves the bootstrap port and the service
+# diskarbitrationd of our own (github.com/pearOS-bsd/d darwin/diskarbitrationd): Apple's source (IOKit/upstream, APSL 2.0) with the header trees dyld's build made; rc.d/wsbsd_macstack starts it
+IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") || IOKIT_DIR=""
+SC_DIR=$(pear_repo SystemConfiguration "$SYSTEMCONFIGURATION_DIR") || SC_DIR=""
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DIR" ] && [ -f "$D_DIR/darwin/diskarbitrationd/build.sh" ]; then
+	if IOKIT="$IOKIT_DIR" SYSCONF="$SC_DIR" sh "$D_DIR/darwin/diskarbitrationd/build.sh" "$WORK/da-out" "$WORK/oss" >"$WORK/da.log" 2>&1; then
+		install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 755 "$WORK/da-out/diskarbitrationd" "$WORK/da-out/dacheck" "$ROOT/usr/libexec/pearos/"
+		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
+	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
+else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
 # com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 	if (cd "$D_DIR/darwin/launchd" && make clean >/dev/null 2>&1; make >"$WORK/launchd.log" 2>&1); then

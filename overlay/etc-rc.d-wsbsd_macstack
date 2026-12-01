@@ -29,7 +29,7 @@ wsbsd_macstack_start()
 	  # the account on the screen first (macdesktop's supervisor writes its name): the per-user jobs (lsd, iconservicesagent) run as that user, loaded at login like the Mac's LaunchAgents
 	  U=""; while true; do U=$(cat /var/run/wsbsd.user 2>/dev/null); [ -n "$U" ] && break; sleep 2; done
 	  # our cfprefsd (d/darwin/cfprefsd) comes as two jobs below; the Mac's only when ours is not in the image
-	  CFP=/usr/sbin/cfprefsd; [ -x $CFP ] || CFP=/tmp/big/cfprefsd; [ -f $LIBX/jobs/com.apple.cfprefsd.xpc.agent.plist ] && [ -x $LIBX/cfprefsd ] && CFP=""; set -- /usr/sbin/notifyd $LIBX/wsbridge; [ -n "$CFP" ] && [ -x $CFP ] && set -- "$@" "$CFP daemon" "$CFP agent"; set -- "$@" $LIBX/lsd-stub $LIBX/carender-stub "$LIBX/svc-stub com.apple.PowerManagement.control" "$LIBX/svc-stub com.apple.SystemConfiguration.configd" "$LIBX/lsd-stub com.apple.DiskArbitration.diskarbitrationd com.apple.containermanagerd com.apple.pasteboard.1"; { [ -x /System/Library/CoreServices/coreservicesd ] && [ -f $LIBX/jobs/com.apple.coreservicesd.plist ]; } || set -- "$@" "$LIBX/svc-stub com.apple.CoreServices.coreservicesd"; JD=/var/run/pearos-jobs; mkdir -p $JD; for j in $LIBX/jobs/*.plist; do [ -f "$j" ] && sed "s/@USER@/$U/g" "$j" > $JD/${j##*/} && set -- "$@" $JD/${j##*/}; done      # the launchd jobs of our services (lsd, IconServices: the property lists of their repositories, @USER@ = the console user): the launchd of d starts them at load or on demand      # each program with its arguments is one word (launchd splits them)
+	  CFP=/usr/sbin/cfprefsd; [ -x $CFP ] || CFP=/tmp/big/cfprefsd; [ -f $LIBX/jobs/com.apple.cfprefsd.xpc.agent.plist ] && [ -x $LIBX/cfprefsd ] && CFP=""; set -- /usr/sbin/notifyd $LIBX/wsbridge; [ -n "$CFP" ] && [ -x $CFP ] && set -- "$@" "$CFP daemon" "$CFP agent"; DANAME="com.apple.DiskArbitration.diskarbitrationd "; { checkyesno wsbsd_pear_diskarbitrationd_enable && [ -x $LIBX/diskarbitrationd ]; } && DANAME=""; set -- "$@" $LIBX/lsd-stub $LIBX/carender-stub "$LIBX/svc-stub com.apple.PowerManagement.control" "$LIBX/svc-stub com.apple.SystemConfiguration.configd" "$LIBX/lsd-stub ${DANAME}com.apple.containermanagerd com.apple.pasteboard.1"; { [ -x /System/Library/CoreServices/coreservicesd ] && [ -f $LIBX/jobs/com.apple.coreservicesd.plist ]; } || set -- "$@" "$LIBX/svc-stub com.apple.CoreServices.coreservicesd"; JD=/var/run/pearos-jobs; mkdir -p $JD; for j in $LIBX/jobs/*.plist; do case $j in */com.apple.diskarbitrationd.plist) [ -z "$DANAME" ] || continue ;; esac; [ -f "$j" ] && sed "s/@USER@/$U/g" "$j" > $JD/${j##*/} && set -- "$@" $JD/${j##*/}; done      # the launchd jobs of our services (lsd, IconServices: the property lists of their repositories, @USER@ = the console user): the launchd of d starts them at load or on demand      # each program with its arguments is one word (launchd splits them)
 	  ( cd /tmp; exec /sbin/launchd "$@" ) >/var/log/launchd-stack.log 2>&1 &
 	  echo $! > /var/run/wsbsd_macstack.pid
 	  sleep 30
@@ -38,7 +38,8 @@ wsbsd_macstack_start()
 	  [ -n "$U" ] || exit 0
 	  H=/Users/$U
 	  CCRUN=/usr/lib/dyld; [ "$(head -c4 $CCRUN 2>/dev/null | tail -c3)" = ELF ] || CCRUN=""      # the Mac's own dyld is not started like a program: the kernel runs a Mach-O file through it
-	  # coreservicesd, configd, DiskArbitration / containermanagerd: stand-ins without which the Mac's AppKit does not finish NSApplication init (found with ControlCenter, 2026-11-28)
+	  # DiskArbitration: Apple's diskarbitrationd built by pearOS (d/darwin/diskarbitrationd, a job of $LIBX/jobs) when the image has it, else the name is taken by lsd-stub
+	  # coreservicesd, configd, containermanagerd: stand-ins without which the Mac's AppKit does not finish NSApplication init (found with ControlCenter, 2026-11-28)
 	  # pasteboard.1 (lsd-stub answers the pasteboard's create like the Mac's pboard): without a pasteboard server HIToolbox rebuilds its input source cache through CFPasteboardCreate on every
 	  # key event, the main thread never gets back to the events and nothing can be typed in a Mac program (Spotlight, 2026-11-30)
 	  # the menu-bar items (Wi-Fi, Control Center, clock) are drawn by ControlCenter, as on the Mac; SystemUIServer (apps/topbar) steps aside while it runs
@@ -54,4 +55,5 @@ wsbsd_macstack_stop()
 }
 load_rc_config $name
 : ${wsbsd_macstack_enable:=YES}
+: ${wsbsd_pear_diskarbitrationd_enable:=YES}
 run_rc_command "$1"
