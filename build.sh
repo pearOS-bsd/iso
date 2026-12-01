@@ -250,6 +250,17 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/t
 	else echo "NOTE: CoreFoundation did not build (see $WORK/cf.log)"; tail -5 "$WORK/cf.log"; fi
 else echo "NOTE: CoreFoundation not built (needs dyld's build and the CoreFoundation repository)"; fi
 # The launchd of pearOS (a Mach-O program from d/darwin/launchd, built with clang and ld64.lld: the llvm package on the build machine): it serves the bootstrap port and the service
+# the stand-in for the HID event system (github.com/pearOS-bsd/IOKit hid-stub): without a server every titled AppKit window of a Mac program waits for ever
+if IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") && sh "$IOKIT_DIR/hid-stub/build.sh" "$WORK/hid-out" >"$WORK/hid.log" 2>&1; then
+	install -d "$ROOT/usr/libexec/pearos"; install -m 755 "$WORK/hid-out/hid-stub" "$ROOT/usr/libexec/pearos/hid-stub"; echo "hid-stub built"
+else echo "NOTE: hid-stub did not build (see $WORK/hid.log): titled windows of Mac programs will hang"; fi
+# Preview (github.com/pearOS-bsd/apps preview-cocoa): images and PDF documents
+if [ -f "$APPS_DIR/preview-cocoa/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwinator" ]; then
+	PVW="$WORK/pvw"; rm -rf "$PVW"; mkdir -p "$PVW"; put "$APPS_DIR" "$PVW/apps"; ln -s "$SDK_DIR" "$PVW/SDK"; ln -s "$QC_DIR" "$PVW/QuartzCore"; ln -s "$WORK/darwinator" "$PVW/darwinator"
+	if SDK_WORK="$WORK/oss" sh "$PVW/apps/preview-cocoa/build-bsd.sh" "$WORK/pv-out" >"$WORK/pv.log" 2>&1 && [ -x "$WORK/pv-out/Preview.app/Contents/MacOS/Preview" ]; then
+		install -d "$ROOT/Applications"; rm -rf "$ROOT/Applications/Preview.app"; cp -R "$WORK/pv-out/Preview.app" "$ROOT/Applications/Preview.app"; echo "Preview built"
+	else echo "NOTE: Preview did not build (see $WORK/pv.log)"; tail -5 "$WORK/pv.log"; fi
+fi
 # diskarbitrationd of our own (github.com/pearOS-bsd/d darwin/diskarbitrationd): Apple's source (IOKit/upstream, APSL 2.0) with the header trees dyld's build made; rc.d/wsbsd_macstack starts it
 IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") || IOKIT_DIR=""
 SC_DIR=$(pear_repo SystemConfiguration "$SYSTEMCONFIGURATION_DIR") || SC_DIR=""
