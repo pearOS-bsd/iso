@@ -56,5 +56,5 @@ wsbsd_macstack_stop()
 }
 load_rc_config $name
 : ${wsbsd_macstack_enable:=YES}
-: ${wsbsd_pear_diskarbitrationd_enable:=YES}
+: ${wsbsd_pear_diskarbitrationd_enable:=NO}
 run_rc_command "$1"
