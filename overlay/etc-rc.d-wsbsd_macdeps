@@ -42,8 +42,9 @@ wsbsd_macdeps_start()
 			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
 		done
 	done
-	# the Mac's coreservicesd (macdeps/system-resources.sh): rc.d/wsbsd_macstack runs it instead of the stand-in when it is there
-	[ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
+	# the Mac's coreservicesd (macdeps/system-resources.sh): rc.d/wsbsd_macstack runs it instead of the stand-in when it is there.  OFF by default: with it lsd waits for an answer of
+	# coreservicesd that does not come and the Dock has no icons (2026-12-01)
+	checkyesno wsbsd_coreservicesd_enable && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
 	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
 	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
 	# (links to the read-only disk, not copies: QuartzCore's default.metallib alone is 153 MB and the tmpfs holds the whole of /System/Library)
@@ -105,4 +106,5 @@ wsbsd_macdeps_start()
 load_rc_config $name
 : ${wsbsd_macdeps_enable:=YES}
 : ${wsbsd_pear_dyld_enable:=YES}
+: ${wsbsd_coreservicesd_enable:=NO}
 run_rc_command "$1"
