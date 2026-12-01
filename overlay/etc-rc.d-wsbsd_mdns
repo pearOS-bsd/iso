@@ -1,0 +1,26 @@
+#!/bin/sh
+# PROVIDE: wsbsd_mdns
+# REQUIRE: NETWORKING
+# BEFORE: wsbsd_macstack
+# KEYWORD: shutdown nojail
+# Bonjour: mDNSResponder (Apple's open source, FreeBSD's package; Apache-2.0 / BSD-3-Clause).  The Mac's libSystem looks for the daemon's socket at
+# /var/run/mDNSResponder, FreeBSD's listens at /var/run/mdnsd.  See github.com/pearOS-bsd/d bsd/mdnsd.
+. /etc/rc.subr
+name="wsbsd_mdns"
+rcvar="wsbsd_mdns_enable"
+start_cmd="wsbsd_mdns_start"
+stop_cmd="wsbsd_mdns_stop"
+wsbsd_mdns_start()
+{
+	[ -x /usr/local/sbin/mdnsd ] || return 0
+	pgrep -qx mdnsd || /usr/local/sbin/mdnsd || return 0
+	ln -sfn /var/run/mdnsd /var/run/mDNSResponder
+	echo "wsbsd_mdns: mDNSResponder started"
+}
+wsbsd_mdns_stop()
+{
+	pkill -x mdnsd; rm -f /var/run/mDNSResponder
+}
+load_rc_config $name
+: ${wsbsd_mdns_enable:=YES}
+run_rc_command "$1"
