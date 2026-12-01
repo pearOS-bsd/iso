@@ -261,7 +261,7 @@ if [ -f "$APPS_DIR/preview-cocoa/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ 
 		install -d "$ROOT/Applications"; rm -rf "$ROOT/Applications/Preview.app"; cp -R "$WORK/pv-out/Preview.app" "$ROOT/Applications/Preview.app"; echo "Preview built"
 	else echo "NOTE: Preview did not build (see $WORK/pv.log)"; tail -5 "$WORK/pv.log"; fi
 fi
-# diskarbitrationd of our own (github.com/pearOS-bsd/d darwin/diskarbitrationd): Apple's source (IOKit/upstream, APSL 2.0) with the header trees dyld's build made; rc.d/wsbsd_macstack starts it only with wsbsd_pear_diskarbitrationd_enable="YES" (off by default)
+# diskarbitrationd of our own (github.com/pearOS-bsd/d darwin/diskarbitrationd): Apple's source (IOKit/upstream, APSL 2.0) with the header trees dyld's build made; rc.d/wsbsd_macstack starts it (wsbsd_pear_diskarbitrationd_enable)
 IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") || IOKIT_DIR=""
 SC_DIR=$(pear_repo SystemConfiguration "$SYSTEMCONFIGURATION_DIR") || SC_DIR=""
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DIR" ] && [ -f "$D_DIR/darwin/diskarbitrationd/build.sh" ]; then
