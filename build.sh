@@ -308,6 +308,10 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf "$ROOT/usr/libexec/pearos/Spotlight.app"; cp -R "$WORK/sp-out/Spotlight.app" "$ROOT/usr/libexec/pearos/Spotlight.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/spotlight-cocoa/launchd/com.apple.Spotlight.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "Spotlight built"
 	else echo "NOTE: Spotlight did not build (see $WORK/sp.log)"; tail -3 "$WORK/sp.log" 2>/dev/null; fi
+	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it takes the place of the GNUstep Finder that was built above (that one stays only when this does not build)
+	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
+		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app; echo "Finder (Cocoa) built"
+	else echo "NOTE: the Cocoa Finder did not build (see $WORK/fc.log); the GNUstep Finder stays"; tail -5 "$WORK/fc.log" 2>/dev/null; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
 # HIServices' _RegisterApplication cannot compare the system with LSMinimumSystemVersion of an application and aborts it (found with the real Dock, 2026-11-27); the values are
