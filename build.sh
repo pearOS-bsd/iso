@@ -308,6 +308,11 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf "$ROOT/usr/libexec/pearos/Spotlight.app"; cp -R "$WORK/sp-out/Spotlight.app" "$ROOT/usr/libexec/pearos/Spotlight.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/spotlight-cocoa/launchd/com.apple.Spotlight.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "Spotlight built"
 	else echo "NOTE: Spotlight did not build (see $WORK/sp.log)"; tail -3 "$WORK/sp.log" 2>/dev/null; fi
+	# Notification Center (apps/notificationcenter-cocoa): the desktop widgets (windows at level -2147483601, as on the Mac); the launchd job com.apple.notificationcenterui starts it for the console user
+	if [ -f "$CCW/apps/notificationcenter-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/notificationcenter-cocoa/build-bsd.sh" "$WORK/nc-out" >"$WORK/nc.log" 2>&1 && [ -x "$WORK/nc-out/NotificationCenter.app/Contents/MacOS/NotificationCenter" ]; then
+		rm -rf "$ROOT/usr/libexec/pearos/NotificationCenter.app"; cp -R "$WORK/nc-out/NotificationCenter.app" "$ROOT/usr/libexec/pearos/NotificationCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/notificationcenter-cocoa/launchd/com.apple.notificationcenterui.plist" "$ROOT/usr/libexec/pearos/jobs/"
+		echo "NotificationCenter built"
+	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; fi
 	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it takes the place of the GNUstep Finder that was built above (that one stays only when this does not build)
 	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app; echo "Finder (Cocoa) built"
