@@ -241,6 +241,14 @@ if [ -n "$OPENLD" ] && [ -n "$DYLD_DIR" ] && [ -f "$DYLD_DIR/tools/sdk/build-dyl
 		echo "dyld built"
 	else echo "NOTE: dyld did not build (see $WORK/dyld.log): the image uses the Mac's"; tail -5 "$WORK/dyld.log"; fi
 else echo "NOTE: dyld not built (needs ld64.lld and the dyld repository): the image uses the Mac's"; fi
+# CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the
+# Mac programs load Apple's from the shared cache): installed under /usr/local/lib/pearos-cf with its check, run by hand:  /usr/local/lib/pearos-cf/cfcheck /usr/local/lib/pearos-cf/CoreFoundation
+CF_DIR=$(pear_repo CoreFoundation "$COREFOUNDATION_DIR") || CF_DIR=""
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
+	if CC=/usr/local/llvm21/bin/clang python3 "$CF_DIR/tools/build.py" "$WORK/cf-out" --apple-branches --work "$WORK/oss" --install-name /usr/local/lib/pearos-cf/CoreFoundation >"$WORK/cf.log" 2>&1 && sh "$CF_DIR/tools/cfcheck/build.sh" "$WORK/cf-out" >>"$WORK/cf.log" 2>&1; then
+		install -d "$ROOT/usr/local/lib/pearos-cf"; install -m 755 "$WORK/cf-out/CoreFoundation" "$WORK/cf-out/cfcheck" "$ROOT/usr/local/lib/pearos-cf/"; echo "CoreFoundation built"
+	else echo "NOTE: CoreFoundation did not build (see $WORK/cf.log)"; tail -5 "$WORK/cf.log"; fi
+else echo "NOTE: CoreFoundation not built (needs dyld's build and the CoreFoundation repository)"; fi
 # The launchd of pearOS (a Mach-O program from d/darwin/launchd, built with clang and ld64.lld: the llvm package on the build machine): it serves the bootstrap port and the service
 # com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
