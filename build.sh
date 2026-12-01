@@ -315,7 +315,9 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; fi
 	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it takes the place of the GNUstep Finder that was built above (that one stays only when this does not build)
 	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
-		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app; echo "Finder (Cocoa) built"
+		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
+		# the layout step above (macfs.py install) has copied the GNUstep Finder into the image already: the Cocoa one goes over it
+		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built"
 	else echo "NOTE: the Cocoa Finder did not build (see $WORK/fc.log); the GNUstep Finder stays"; tail -5 "$WORK/fc.log" 2>/dev/null; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
