@@ -65,6 +65,19 @@ wsbsd_macdeps_start()
 		cp "$b"/Contents/Resources/* "$t/Contents/Resources/" 2>/dev/null
 		grep -q CFBundleExecutable "$t/Contents/Info.plist" 2>/dev/null || cp "$b/Contents/Info.plist" "$t/Contents/Info.plist"
 	done
+	# umbrella frameworks as on a Mac: Foo.framework/Frameworks is a LINK to Versions/<V>/Frameworks (the image carries copies, it has no links).  dyld resolves a dlopen() path in the file system
+	# before it asks the shared cache, so with a copy there the alias path leads nowhere: CoreGraphics could not load ATS' libFontRegistry and drew no text of a PDF with fonts not embedded.
+	# A sub-framework with an empty Versions directory (ATS: its files are Apple's and are in the cache) gets Versions/A for the same reason.
+	for u in /tmp/big/sl/Frameworks/*.framework /tmp/big/sl/PrivateFrameworks/*.framework; do
+		[ -d "$u/Frameworks" ] && [ ! -L "$u/Frameworks" ] || continue
+		for v in "$u"/Versions/*; do
+			[ "${v##*/}" != Current ] && [ -d "$v/Frameworks" ] || continue
+			rm -rf "$u/Frameworks"; ln -s "Versions/${v##*/}/Frameworks" "$u/Frameworks"; break
+		done
+	done
+	for e in /tmp/big/sl/Frameworks/*.framework/Versions/*/Frameworks/*.framework/Versions; do
+		[ -d "$e" ] && [ -z "$(ls -A "$e")" ] && mkdir -p "$e/A/Resources"
+	done
 	# the agents start their programs through /usr/lib/dyld (the ELF launcher of the image): the Mac's dyld cannot start our ELF programs, and the kernel starts a Mach-O one by itself now
 	for f in /tmp/big/sl/LaunchAgents/*.plist; do [ -f "$f" ] && sed -i '' 's#<string>/usr/lib/dyld</string>##' "$f"; done
 	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, rc.d/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
