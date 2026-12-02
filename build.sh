@@ -41,7 +41,7 @@ ln -s "$WSRV_DIR" "$W/WindowServer"; ln -s "$SKYLIGHT_DIR" "$W/SkyLight"; ln -s 
 put() { mkdir -p "$2"; (cd "$1" && tar cf - --exclude .git .) | (cd "$2" && tar xf -); }
 for l in "$SDK_DIR:sdk" "$SDK_DIR/defaults:defaults" "$QC_DIR:quartzcore" "$COREUI_DIR:coreui" "$APPKIT_DIR:appkit" "$OPEN_DIR:open" \
 	"$LS_DIR:launchservices" "$LS_DIR/desktop-pictures:desktop-pictures" "$HERE:iso" "$HERE/ci:ci" "$HERE/ports:ports" "$HERE/dmg:dmg" \
-	"$APPS_DIR/finder:finder" "$APPS_DIR/topbar:topbar" "$APPS_DIR/loginwindow:loginwindow"; do put "${l%%:*}" "$WS/${l##*:}"; done
+	"$APPS_DIR/finder-cocoa:finder-cocoa" "$APPS_DIR/topbar:topbar" "$APPS_DIR/loginwindow:loginwindow"; do put "${l%%:*}" "$WS/${l##*:}"; done
 for p in terminal textedit ksa uitest; do put "$APPS_DIR/$p" "$W/$p"; done
 
 echo "== 1. the software"
@@ -101,10 +101,8 @@ ar rcs "$WORK/libwsclient.a" "$WORK"/ws_*.o
 COMPAT="$WORK/compat" WSCLIENT="$WORK/libwsclient.a" sh "$WS/topbar/build.sh" "$WORK/topbar" > "$WORK/topbar.log" 2>&1; install -m 755 "$WORK/topbar/TopBar" /usr/local/bin/TopBar-gnustep || { cat "$WORK/topbar.log"; exit 1; }
 COMPAT="$WORK/compat" sh "$WS/loginwindow/build.sh" "$WORK/loginwindow" > "$WORK/loginwindow.log" 2>&1; install -m 755 "$WORK/loginwindow/loginwindow" /usr/local/bin/loginwindow-gnustep || { cat "$WORK/loginwindow.log"; exit 1; }
 COMPAT="$WORK/compat" sh "$WS/../textedit/build.sh" "$WORK/textedit" > "$WORK/textedit.log" 2>&1; install -m 755 "$WORK/textedit/TextEdit" /usr/local/bin/TextEdit-gnustep || { cat "$WORK/textedit.log"; exit 1; }
-# the Finder: built from finder/, with the resources of the reference Mac's Finder imported when they are at hand (FINDER_APP=path of Finder.app, or finder/Resources copied in before the build); it lands as /System/Library/CoreServices/Finder.app
-echo "== the Finder"; COMPAT="$WORK/compat" sh "$WS/finder/build.sh" "$WORK/finder" > "$WORK/finder.log" 2>&1 || true; tail -5 "$WORK/finder.log"; FA="$WORK/finder/System/Library/CoreServices/Finder.app"; [ -x "$FA/Contents/MacOS/Finder" ] || { cat "$WORK/finder.log"; exit 1; }
-if [ -n "$FINDER_APP" ] && [ -d "$FINDER_APP" ]; then sh "$WS/finder/import-resources.sh" "$FINDER_APP" "$FA" >> "$WORK/finder.log" 2>&1 || true; fi
-rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd/Finder.app; (cd "$FA" && tar cf - .) | (cd /usr/local/share/wsbsd/Finder.app && tar xf -); install -m 755 "$FA/Contents/MacOS/Finder" /usr/local/bin/Finder-gnustep; echo "== the Finder installed"
+# the Finder is the Cocoa one (apps/finder-cocoa, built in the CCW section below and installed over this placeholder directory, which only lets the layout step map /System/Library/CoreServices/Finder.app)
+rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd/Finder.app
 for a in terminal:Terminal-gnustep uitest:UITest-gnustep ksa:KeyboardSetupAssistant-gnustep; do d="${a%%:*}"; b="${a##*:}"; (cd "$WS/../$d" && make gnustep $( [ "$d" = uitest ] || echo COMPAT="$WORK/compat" ) WS="$WS" > "$WORK/$d.log" 2>&1 && install -m 755 "$b" /usr/local/bin/"$b") || { echo "== $d did not build"; grep -m12 "error" "$WORK/$d.log"; [ "$d" = uitest ] || exit 1; }; done
 cc -O2 -o /usr/local/libexec/dyld "$HERE/src/dyld.c"
 cc -O2 -I"$WS/sdk/include" -o /usr/local/bin/xattr "$HERE/src/xattr.c" "$WS/sdk/src/xattr.c"
@@ -316,9 +314,9 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it takes the place of the GNUstep Finder that was built above (that one stays only when this does not build)
 	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
-		# the layout step above (macfs.py install) has copied the GNUstep Finder into the image already: the Cocoa one goes over it
+		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
 		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built"
-	else echo "NOTE: the Cocoa Finder did not build (see $WORK/fc.log); the GNUstep Finder stays"; tail -5 "$WORK/fc.log" 2>/dev/null; fi
+	else echo "ERROR: the Cocoa Finder did not build (see $WORK/fc.log); the image has no other Finder"; tail -15 "$WORK/fc.log" 2>/dev/null; exit 1; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
 # HIServices' _RegisterApplication cannot compare the system with LSMinimumSystemVersion of an application and aborts it (found with the real Dock, 2026-11-27); the values are

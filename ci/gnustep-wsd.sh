@@ -170,30 +170,6 @@ PY
 	fi
 fi
 echo '=== SDK TESTS (compat layer) ==='; sh "$WS/ci/sdk-tests.sh" 2>&1 | tee sdk-tests.log | tail -30
-# Finder (finder/): built against the compat layer, started on WindowServer with a folder of files; the window must be on the screen and drawn
-echo '=== FINDER ==='; FO=/tmp/finder-ci; rm -rf $FO /tmp/fintest; mkdir -p /tmp/fintest/Folder; for n in a.txt b.png c.pdf; do echo x > /tmp/fintest/$n; done
-if COMPAT=/tmp/sdk-compat sh "$WS/finder/build.sh" $FO > /tmp/finder-build.log 2>&1 && [ -x $FO/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder ]; then
-	(cd $FO/System/Library/CoreServices/Finder.app/Contents/MacOS && FINDER_CRASHLOG=1 HOME=/tmp/finhome FINDER_PATH=/tmp/fintest FINDER_WINDOW=1 UI_EXIT_AFTER=60 timeout 60 ./Finder >/tmp/finder-run.log 2>&1; echo "Finder exit status $?" >> /tmp/finder-run.log) &
-	FP=$!; i=0; while [ $i -lt 40 ]; do ./wswins 2>/dev/null | grep -q ' 1022x552' && break; sleep 1; i=$((i+1)); done; echo "Finder window after ${i}s"; sleep 6; ./wsshot finder.ppm && python3 tools/ppm2png.py finder.ppm finder.png; ./wswins > finder-wins.txt 2>&1; cat finder-wins.txt | head -12
-	python3 - <<'PY' || FINDER_BAD=1
-import sys
-d=open('finder.ppm','rb').read(); body=d[-1280*800*3:]; n=len(set(body[::97])); print('finder screenshot: %d distinct bytes' % n); sys.exit(0 if n>40 else 1)
-PY
-	python3 - <<'PY' || echo 'MENU BAR: no menu text on the top 30 rows of the screenshot'
-import sys
-d=open('finder.ppm','rb').read(); W,H=1280,800; body=d[-W*H*3:]; lit=set()
-for y in range(4,26):
-    for x in range(0,420):
-        o=(y*W+x)*3
-        if body[o]>200 and body[o+1]>200 and body[o+2]>200: lit.add(x)
-print('menu bar: %d lit columns in the left 420 px' % len(lit)); sys.exit(0 if len(lit)>40 else 1)
-PY
-	grep -q ' 1022x552' finder-wins.txt || { echo 'no Finder window of 1022x552'; FINDER_BAD=1; }
-	echo "finder alive: $(pgrep -x Finder | head -1)"; tail -25 /tmp/finder-run.log | cut -c1-240; tail -3 /tmp/finder-build.log
-	grep -q 'caller ' /tmp/finder-run.log && { CL=$(grep 'caller ' /tmp/finder-run.log | head -1); LIB=$(echo "$CL" | awk '{print $4}'); OFF=$(echo "$CL" | awk '{print $8}'); echo "the caller is at $OFF of $LIB:"; python3 "$WS/ci/symlookup.py" "$LIB" "$OFF"; }
-	grep -q 'exit status 139' /tmp/finder-run.log && (cd $FO/System/Library/CoreServices/Finder.app/Contents/MacOS && HOME=/tmp/finhome FINDER_PATH=/tmp/fintest FINDER_WINDOW=1 timeout 60 lldb --batch -o 'settings set interpreter.stop-command-source-on-error false' -o run -o 'register read rdi rsi r10 rsp' -o 'expr (const char *)sel_getName((void *)$rsi)' -o 'expr (const char *)class_getName((void *)object_getClass((void *)$rdi))' -o 'image lookup -a `*(unsigned long *)$rsp`' -o 'image lookup -a `*(unsigned long *)($rsp+8)`' -o 'image lookup -a `*(unsigned long *)($rsp+16)`' -o 'image lookup -a `*(unsigned long *)($rsp+24)`' -o 'x/12gx $rsp' -o 'bt 12' -- ./Finder 2>&1 | grep -v 'time zone\|Loading two' | tail -40 | cut -c1-230)
-	kill $FP 2>/dev/null; pkill -x Finder 2>/dev/null
-else echo 'Finder did not build'; tail -20 /tmp/finder-build.log; FINDER_BAD=1; fi
 kill $WP 2>/dev/null
 echo '=== OSS APP PROBE ==='; sh "$WS/ci/oss-probe.sh" 2>&1 | tee oss-probe.log | tail -80
 grep -v '^(lldb)\|warning\|wsd-back: \(titlewindow\|setinput\|flush\|commit\|order\|ws_win\)' /tmp/hello.log | tail -40; tail -5 /tmp/WindowServer.log
@@ -202,4 +178,3 @@ echo '=== TERMINAL (terminal/) ==='; cat /tmp/terminal-ci.txt 2>/dev/null
 grep -q 'SDK TEST .*FAILED\|did not build' sdk-tests.log 2>/dev/null && { echo '=== sdk-tests.log ==='; tail -60 sdk-tests.log | cut -c1-240; echo 'SDK TESTS FAILED'; exit 1; }
 [ "${UITEST_BLANK:-0}" = 0 ] || { echo 'UITEST CHECK FAILED: the gallery screenshot is blank (the app or the backend did not build)'; exit 1; }
 [ "${TERMINAL_OK:-1}" = 1 ] || { echo 'TERMINAL CHECK FAILED: neofetch output is not on the terminal screen'; exit 1; }
-[ "${FINDER_BAD:-0}" = 0 ] || { echo 'FINDER CHECK FAILED: no drawn 1022x552 window or no build'; exit 1; }
