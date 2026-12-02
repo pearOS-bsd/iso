@@ -27,6 +27,7 @@ wsbsd_macdeps_start()
 	ln -sf /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld /tmp/big/sl/dyld
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
+	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
 	[ -f /System/Volumes/cfprefsd ] && install -m 755 /System/Volumes/cfprefsd /tmp/big/cfprefsd		# the Mac's preferences daemon: without it every CFPreferences call of a program of the Mac waits
 	[ -d /System/Volumes/Fonts ] && cp /System/Volumes/Fonts/* /tmp/big/sl/Fonts/ 2>/dev/null
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
