@@ -24,6 +24,9 @@ pear_repo() {    # NAME [CHECKOUT]: the directory of a repository: the checkout 
 	echo "$d"
 }
 # every repository pearOS is made of (github.com/pearOS-bsd): the daemons, the protocol, the window server, AppKit and the launcher, the frameworks, the programs
+# GLYPHS=own (opt-in; without it the image is unchanged): the symbol glyphs of pearOS-bsd/glyphs (GPL-3.0, shapes of Mayonnaise; the image carries only the generated
+# data file, the licence text and a pointer to the source) instead of Apple's CoreGlyphs.car.  GLYPHS_CAR=/path/CoreGlyphs.car uses a catalogue that is already built.
+if [ "${GLYPHS:-}" = own ] && [ -z "$GLYPHS_CAR" ]; then GLYPHS_DIR=$(pear_repo glyphs "$GLYPHS_DIR") || exit 1; fi
 D_DIR=$(pear_repo d "$D_DIR") || exit 1;                                  SKYLIGHT_DIR=$(pear_repo SkyLight "$SKYLIGHT_DIR") || exit 1
 WSRV_DIR=$(pear_repo WindowServer "$WINDOWSERVER_DIR") || exit 1;         APPKIT_DIR=$(pear_repo AppKit "$APPKIT_DIR") || exit 1
 OPEN_DIR=$(pear_repo open "$OPEN_DIR") || exit 1;                         SDK_DIR=$(pear_repo SDK "$SDK_DIR") || exit 1
@@ -94,8 +97,10 @@ sh "$D_DIR/bsd/launchd/build.sh" "$WORK/cw" > "$WORK/launchd.log" 2>&1 || tail -
 install -d /usr/local/bin /usr/local/libexec
 install -d /usr/local/share/wsbsd/icons && install -m 644 "$HERE"/icons/*.icns /usr/local/share/wsbsd/icons/
 # the asset catalogues of the Mac that the file panels read (coreui): the small ones are in the repository, the big ones (SF Symbols 117 MB, CoreTypes 20 MB) are copied into coreui/assets before the build or are already in place
-install -d /usr/local/share/wsbsd/coreui && install -m 644 "$WS"/coreui/assets/DesktopServicesPriv.car "$WS"/coreui/assets/CoreTypes-Info.plist "$WS"/coreui/assets/name_aliases.strings /usr/local/share/wsbsd/coreui/
-for c in CoreGlyphs CoreTypes; do [ -f "$WS/coreui/assets/$c.car" ] && install -m 644 "$WS/coreui/assets/$c.car" /usr/local/share/wsbsd/coreui/$c.car; [ -f /usr/local/share/wsbsd/coreui/$c.car ] || echo "NOTE: $c.car (legacy wsbsd copy for the GNUstep file panels) is not in the build tree; the Cocoa stack does not need it: CoreTypes.bundle (Assets.car, Info.plist, icns) and CoreGlyphs.bundle come from the Mac cache disk at run time (macdeps system-resources.sh / framework-resources.sh), never from this repository"; done
+install -d /usr/local/share/wsbsd/coreui && install -m 644 "$WS"/coreui/assets/CoreTypes-Info.plist "$WS"/coreui/assets/name_aliases.strings /usr/local/share/wsbsd/coreui/
+# GLYPHS=own (opt-in, see "the glyphs of pearOS" below): none of Apple's asset catalogues is copied into the image
+[ "${GLYPHS:-}" = own ] || install -m 644 "$WS"/coreui/assets/DesktopServicesPriv.car /usr/local/share/wsbsd/coreui/
+[ "${GLYPHS:-}" = own ] || for c in CoreGlyphs CoreTypes; do [ -f "$WS/coreui/assets/$c.car" ] && install -m 644 "$WS/coreui/assets/$c.car" /usr/local/share/wsbsd/coreui/$c.car; [ -f /usr/local/share/wsbsd/coreui/$c.car ] || echo "NOTE: $c.car (legacy wsbsd copy for the GNUstep file panels) is not in the build tree; the Cocoa stack does not need it: CoreTypes.bundle (Assets.car, Info.plist, icns) and CoreGlyphs.bundle come from the Mac cache disk at run time (macdeps system-resources.sh / framework-resources.sh), never from this repository"; done
 # the status area of the menu bar (it talks to WindowServer through the client library: a static archive of the objects above)
 ar rcs "$WORK/libwsclient.a" "$WORK"/ws_*.o
 COMPAT="$WORK/compat" WSCLIENT="$WORK/libwsclient.a" sh "$WS/topbar/build.sh" "$WORK/topbar" > "$WORK/topbar.log" 2>&1; install -m 755 "$WORK/topbar/TopBar" /usr/local/bin/TopBar-gnustep || { cat "$WORK/topbar.log"; exit 1; }
@@ -118,6 +123,17 @@ for s in base kernel; do
 done
 python3 "$HERE/tools/patch_vt_logo.py" "$ROOT/boot/kernel/kernel" "$ROOT/boot/kernel/kernel" "$WSRV_DIR/src/splash_pear.inc" || echo "NOTE: the boot logo of the kernel was not changed"
 rm -rf "$ROOT/usr/lib32" "$ROOT/usr/tests" "$ROOT/usr/share/doc" "$ROOT/usr/share/examples" "$ROOT/usr/share/games" "$ROOT/usr/share/man" "$ROOT/usr/share/info" "$ROOT/usr/include" "$ROOT/usr/lib/clang" "$ROOT/usr/share/dtrace" "$ROOT/usr/share/sendmail" "$ROOT/usr/share/openssl"
+# the glyphs of pearOS (GLYPHS=own): the catalogue (data), the licence text and the pointer to the source; wsbsd_macdeps links it in place of Apple's Assets.car at boot
+if [ "${GLYPHS:-}" = own ]; then
+	if [ -n "$GLYPHS_CAR" ] && [ -f "$GLYPHS_CAR" ]; then cp "$GLYPHS_CAR" "$WORK/CoreGlyphs.car"; else ( cd "$GLYPHS_DIR" && python3 gen.py -o "$WORK/CoreGlyphs.car" ) || { echo "glyphs: gen.py failed"; exit 1; }; fi
+	install -d "$ROOT/usr/share/pearos/glyphs" "$ROOT/usr/share/doc/pearos"
+	install -m 644 "$WORK/CoreGlyphs.car" "$ROOT/usr/share/pearos/glyphs/CoreGlyphs.car"
+	{ echo "pearOS symbol glyphs: /usr/share/pearos/glyphs/CoreGlyphs.car"; echo "Source (open, GPL-3.0): https://github.com/pearOS-bsd/glyphs"; echo
+	  echo "The file is data generated from the shapes of Mayonnaise (https://github.com/egely1337/mayonnaise, GPL-3.0) and from our own drawings."
+	  echo "It is read by CoreUI at run time; no program of this image is linked with that code.  No Apple artwork is in it."; echo
+	  if [ -n "$GLYPHS_DIR" ] && [ -f "$GLYPHS_DIR/NOTICE" ]; then cat "$GLYPHS_DIR/NOTICE"; echo; fi
+	  if [ -n "$GLYPHS_DIR" ] && [ -f "$GLYPHS_DIR/LICENSE" ]; then cat "$GLYPHS_DIR/LICENSE"; fi; } > "$ROOT/usr/share/doc/pearos/GLYPHS-LICENSE.txt"
+fi
 rm -f "$ROOT"/usr/lib/*.a "$ROOT"/usr/lib/*_p.a "$ROOT"/usr/bin/clang* "$ROOT"/usr/bin/ld.lld "$ROOT"/usr/bin/lld* "$ROOT"/usr/bin/lldb* "$ROOT"/usr/bin/llvm-* "$ROOT"/usr/bin/c++ "$ROOT"/usr/bin/cc "$ROOT"/usr/bin/c89 "$ROOT"/usr/bin/c99 "$ROOT"/usr/bin/cpp "$ROOT"/usr/bin/CC "$ROOT"/usr/bin/ld "$ROOT"/usr/bin/ld.bfd "$ROOT"/usr/bin/ar "$ROOT"/usr/bin/ranlib
 
 echo "== 3. what we built, with the libraries it needs"

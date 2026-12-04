@@ -61,6 +61,12 @@ wsbsd_macdeps_start()
 	done
 	# the SF Symbols catalogs: the Mac has /System/Library/CoreServices/CoreGlyphs*.bundle as links into SFSymbols.framework (macdeps/framework-resources.sh brings the bundles)
 	for b in CoreGlyphs CoreGlyphsPrivate; do [ -d /tmp/big/sl/PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle ] && mkdir -p /tmp/big/sl/CoreServices && ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle /tmp/big/sl/CoreServices/$b.bundle; done
+	# GLYPHS=own images carry their own glyph catalogue (usr/share/pearos/glyphs, pearOS-bsd/glyphs, GPL-3.0 data): it takes the place of Apple's Assets.car of the CoreGlyphs bundle
+	if [ -f /usr/share/pearos/glyphs/CoreGlyphs.car ]; then
+		R=/tmp/big/sl/PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/CoreGlyphs.bundle/Contents/Resources
+		mkdir -p "$R" /tmp/big/sl/CoreServices && ln -sf /usr/share/pearos/glyphs/CoreGlyphs.car "$R/Assets.car"
+		ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/CoreGlyphs.bundle /tmp/big/sl/CoreServices/CoreGlyphs.bundle
+	fi
 	# (an Info.plist of the image that names an executable belongs to a program of our own that lives there, as the session's Dock and Finder: it stays; a skeleton's is replaced)
 	for b in /System/Volumes/System/Library/CoreServices/*.app; do
 		[ -d "$b" ] || continue
