@@ -98,11 +98,11 @@ WSBSD="$WS" COMPAT="$WORK/compat" sh "$D_DIR/bsd/xpcservices/build.sh" "$WORK/cw
 sh "$D_DIR/bsd/launchd/build.sh" "$WORK/cw" > "$WORK/launchd.log" 2>&1 || tail -5 "$WORK/launchd.log"
 install -d /usr/local/bin /usr/local/libexec
 install -d /usr/local/share/wsbsd/icons && install -m 644 "$HERE"/icons/*.icns /usr/local/share/wsbsd/icons/
-# the asset catalogues of the Mac that the file panels read (coreui): the small ones are in the repository, the big ones (SF Symbols 117 MB, CoreTypes 20 MB) are copied into coreui/assets before the build or are already in place
-install -d /usr/local/share/wsbsd/coreui && install -m 644 "$WS"/coreui/assets/CoreTypes-Info.plist "$WS"/coreui/assets/name_aliases.strings /usr/local/share/wsbsd/coreui/
+# the asset catalogues of the Mac that the legacy GNUstep file panels read (coreui): none is in a repository any more (2026-12-05); GLYPHS=apple copies them from a build tree that has them (coreui/assets)
+install -d /usr/local/share/wsbsd/coreui
 # GLYPHS=own (the default, see "the glyphs of pearOS" below): none of Apple's asset catalogues is copied into the image; only GLYPHS=apple (debugging) copies them from the build tree
-if [ "$GLYPHS" = apple ]; then install -m 644 "$WS"/coreui/assets/DesktopServicesPriv.car /usr/local/share/wsbsd/coreui/; fi
-if [ "$GLYPHS" = apple ]; then for c in CoreGlyphs CoreTypes; do [ -f "$WS/coreui/assets/$c.car" ] && install -m 644 "$WS/coreui/assets/$c.car" /usr/local/share/wsbsd/coreui/$c.car; [ -f /usr/local/share/wsbsd/coreui/$c.car ] || echo "NOTE: $c.car (legacy wsbsd copy for the GNUstep file panels) is not in the build tree; the Cocoa stack does not need it: CoreTypes.bundle (Assets.car, Info.plist, icns) and CoreGlyphs.bundle come from the Mac cache disk at run time (macdeps system-resources.sh / framework-resources.sh), never from this repository"; done; fi
+if [ "$GLYPHS" = apple ]; then for c in CoreTypes-Info.plist name_aliases.strings DesktopServicesPriv.car; do [ -f "$WS/coreui/assets/$c" ] && install -m 644 "$WS/coreui/assets/$c" /usr/local/share/wsbsd/coreui/ || true; done; fi
+if [ "$GLYPHS" = apple ]; then for c in CoreTypes; do [ -f "$WS/coreui/assets/$c.car" ] && install -m 644 "$WS/coreui/assets/$c.car" /usr/local/share/wsbsd/coreui/$c.car; [ -f /usr/local/share/wsbsd/coreui/$c.car ] || echo "NOTE: $c.car (legacy wsbsd copy for the GNUstep file panels) is not in the build tree; the Cocoa stack does not need it: CoreTypes.bundle (Assets.car, Info.plist, icns) and CoreGlyphs.bundle come from the Mac cache disk at run time (macdeps system-resources.sh / framework-resources.sh), never from this repository"; done; fi
 # the status area of the menu bar (it talks to WindowServer through the client library: a static archive of the objects above)
 ar rcs "$WORK/libwsclient.a" "$WORK"/ws_*.o
 COMPAT="$WORK/compat" WSCLIENT="$WORK/libwsclient.a" sh "$WS/topbar/build.sh" "$WORK/topbar" > "$WORK/topbar.log" 2>&1; install -m 755 "$WORK/topbar/TopBar" /usr/local/bin/TopBar-gnustep || { cat "$WORK/topbar.log"; exit 1; }
