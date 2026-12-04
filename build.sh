@@ -318,17 +318,17 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 	if SDK_WORK="$WORK/oss" sh "$CCW/apps/controlcenter-cocoa/build-bsd.sh" "$WORK/cc-out" >"$WORK/cc.log" 2>&1 && [ -x "$WORK/cc-out/ControlCenter.app/Contents/MacOS/ControlCenter" ]; then
 		install -d "$ROOT/usr/libexec/pearos"; rm -rf "$ROOT/usr/libexec/pearos/ControlCenter.app"; cp -R "$WORK/cc-out/ControlCenter.app" "$ROOT/usr/libexec/pearos/ControlCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCSRC/launchd/com.apple.controlcenter.plist" "$ROOT/usr/libexec/pearos/jobs/";	# the Mach launchd runs it as the job com.apple.controlcenter with its MachServices (the status items of other applications wait in com.apple.controlcenter.statusitems)
 		 echo "ControlCenter built"
-	else echo "NOTE: ControlCenter did not build (see $WORK/cc.log)"; tail -5 "$WORK/cc.log"; fi
+	else echo "NOTE: ControlCenter did not build (see $WORK/cc.log)"; tail -5 "$WORK/cc.log"; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 	# Spotlight (apps/spotlight-cocoa): the search window of macOS 26, built the same way; the launchd job com.apple.Spotlight starts it for the console user
 	if [ -f "$CCW/apps/spotlight-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/spotlight-cocoa/build-bsd.sh" "$WORK/sp-out" >"$WORK/sp.log" 2>&1 && [ -x "$WORK/sp-out/Spotlight.app/Contents/MacOS/Spotlight" ]; then
 		rm -rf "$ROOT/usr/libexec/pearos/Spotlight.app"; cp -R "$WORK/sp-out/Spotlight.app" "$ROOT/usr/libexec/pearos/Spotlight.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/spotlight-cocoa/launchd/com.apple.Spotlight.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "Spotlight built"
-	else echo "NOTE: Spotlight did not build (see $WORK/sp.log)"; tail -3 "$WORK/sp.log" 2>/dev/null; fi
+	else echo "NOTE: Spotlight did not build (see $WORK/sp.log)"; tail -3 "$WORK/sp.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 	# Notification Center (apps/notificationcenter-cocoa): the desktop widgets (windows at level -2147483601, as on the Mac); the launchd job com.apple.notificationcenterui starts it for the console user
 	if [ -f "$CCW/apps/notificationcenter-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/notificationcenter-cocoa/build-bsd.sh" "$WORK/nc-out" >"$WORK/nc.log" 2>&1 && [ -x "$WORK/nc-out/NotificationCenter.app/Contents/MacOS/NotificationCenter" ]; then
 		rm -rf "$ROOT/usr/libexec/pearos/NotificationCenter.app"; cp -R "$WORK/nc-out/NotificationCenter.app" "$ROOT/usr/libexec/pearos/NotificationCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/notificationcenter-cocoa/launchd/com.apple.notificationcenterui.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "NotificationCenter built"
-	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; fi
+	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it takes the place of the GNUstep Finder that was built above (that one stays only when this does not build)
 	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
@@ -368,7 +368,7 @@ if [ -f "$APPS_DIR/dock-cocoa/build-bsd.sh" ] && [ -d "${CCW:-}/apps" ]; then
 	if SDK_WORK="$WORK/oss" sh "$CCW/apps/dock-cocoa/build-bsd.sh" "$WORK/dock-out" >"$WORK/dock.log" 2>&1 && [ -x "$WORK/dock-out/Dock.app/Contents/MacOS/Dock" ]; then
 		rm -rf "$ROOT/System/Library/CoreServices/Dock.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/dock-out/Dock.app" "$ROOT/System/Library/CoreServices/Dock.app"; echo "Dock built"
 		install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$APPS_DIR/dock-cocoa/launchd/com.apple.Dock.agent.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the Mach launchd starts it as the console user, with its Mach services
-	else echo "NOTE: the Dock did not build (see $WORK/dock.log)"; tail -5 "$WORK/dock.log"; fi
+	else echo "NOTE: the Dock did not build (see $WORK/dock.log)"; tail -5 "$WORK/dock.log"; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 else echo "NOTE: the Dock not built (needs apps/dock-cocoa and the Control Center's build tree)"; fi
 # lsd (github.com/pearOS-bsd/LaunchServices): the Launch Services database daemon (com.apple.lsd.mapdb), wire-compatible with the Mac's; rc.d/wsbsd_macstack starts it before every client
 if [ -f "$LS_DIR/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwinator" ]; then
