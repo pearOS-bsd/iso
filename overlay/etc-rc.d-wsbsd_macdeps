@@ -67,6 +67,13 @@ wsbsd_macdeps_start()
 		mkdir -p "$R" /tmp/big/sl/CoreServices && ln -sf /usr/share/pearos/glyphs/CoreGlyphs.car "$R/Assets.car"
 		ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/CoreGlyphs.bundle /tmp/big/sl/CoreServices/CoreGlyphs.bundle
 	fi
+	# the pictures of pearOS (/usr/share/pearos/icons/CoreTypes, pearOS-bsd/glyphs artwork/, GPL-3.0 data) take the place of the same-named icns of the Mac's CoreTypes bundle (folders, documents, the Trash ...);
+	# the Mac's other icns files stay (device pictures ...).  IconServices, LaunchServices and the Dock look the files up by name.
+	if [ -d /usr/share/pearos/icons/CoreTypes ]; then
+		R=/tmp/big/sl/CoreServices/CoreTypes.bundle/Contents/Resources
+		mkdir -p "$R"
+		for f in /usr/share/pearos/icons/CoreTypes/*.icns; do [ -f "$f" ] && ln -sf "$f" "$R/${f##*/}"; done
+	fi
 	# (an Info.plist of the image that names an executable belongs to a program of our own that lives there, as the session's Dock and Finder: it stays; a skeleton's is replaced)
 	for b in /System/Volumes/System/Library/CoreServices/*.app; do
 		[ -d "$b" ] || continue

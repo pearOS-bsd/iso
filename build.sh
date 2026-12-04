@@ -26,9 +26,9 @@ pear_repo() {    # NAME [CHECKOUT]: the directory of a repository: the checkout 
 # every repository pearOS is made of (github.com/pearOS-bsd): the daemons, the protocol, the window server, AppKit and the launcher, the frameworks, the programs
 # GLYPHS (default: own, owner decision 2026-12-05): the symbol glyphs of pearOS-bsd/glyphs (GPL-3.0, shapes of Mayonnaise; the image carries only the generated
 # data file, the licence text and a pointer to the source).  GLYPHS=apple is the opt-out for debugging only (Apple's catalogues, taken from the build tree / the Mac cache disk, never from a repository).
-# GLYPHS_CAR=/path/CoreGlyphs.car uses a catalogue that is already built.
+# GLYPHS_CAR=/path/CoreGlyphs.car and GLYPHS_ICONS=/dir (the icns files of gen_icons.py) use files that are already built.
 GLYPHS="${GLYPHS:-own}"
-if [ "$GLYPHS" != apple ] && [ -z "$GLYPHS_CAR" ]; then GLYPHS_DIR=$(pear_repo glyphs "$GLYPHS_DIR") || exit 1; fi
+if [ "$GLYPHS" != apple ] && { [ -z "$GLYPHS_CAR" ] || [ -z "$GLYPHS_ICONS" ]; }; then GLYPHS_DIR=$(pear_repo glyphs "$GLYPHS_DIR") || exit 1; fi
 D_DIR=$(pear_repo d "$D_DIR") || exit 1;                                  SKYLIGHT_DIR=$(pear_repo SkyLight "$SKYLIGHT_DIR") || exit 1
 WSRV_DIR=$(pear_repo WindowServer "$WINDOWSERVER_DIR") || exit 1;         APPKIT_DIR=$(pear_repo AppKit "$APPKIT_DIR") || exit 1
 OPEN_DIR=$(pear_repo open "$OPEN_DIR") || exit 1;                         SDK_DIR=$(pear_repo SDK "$SDK_DIR") || exit 1
@@ -130,9 +130,20 @@ if [ "$GLYPHS" != apple ]; then
 	if [ -n "$GLYPHS_CAR" ] && [ -f "$GLYPHS_CAR" ]; then cp "$GLYPHS_CAR" "$WORK/CoreGlyphs.car"; else ( cd "$GLYPHS_DIR" && python3 gen.py -o "$WORK/CoreGlyphs.car" ) || { echo "glyphs: gen.py failed"; exit 1; }; fi
 	install -d "$ROOT/usr/share/pearos/glyphs" "$ROOT/usr/share/doc/pearos"
 	install -m 644 "$WORK/CoreGlyphs.car" "$ROOT/usr/share/pearos/glyphs/CoreGlyphs.car"
+	# the pictures of pearOS (folders, documents, the trash ... as icns under the file names of CoreTypes.bundle; pearOS-bsd/glyphs artwork/): GLYPHS_ICONS=dir uses icons that are already made.
+	# wsbsd_macdeps puts them over the same names of the Mac's CoreTypes.bundle at boot.  Needs pycairo + numpy on the build machine; without them the image keeps the Mac's pictures (NOTE).
+	install -d "$ROOT/usr/share/pearos/icons/CoreTypes"
+	if [ -n "$GLYPHS_ICONS" ] && [ -d "$GLYPHS_ICONS" ]; then rm -rf "$WORK/pearicons"; mkdir -p "$WORK/pearicons"; cp "$GLYPHS_ICONS"/*.icns "$WORK/pearicons/"
+	else
+		PYV=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
+		python3 -c 'import cairo, numpy' 2>/dev/null || pkg install -y ${PYV}-cairo ${PYV}-numpy >/dev/null 2>&1 || true
+		rm -rf "$WORK/pearicons"; ( cd "$GLYPHS_DIR" && python3 gen_icons.py -o "$WORK/pearicons" ) || echo "NOTE: glyphs gen_icons.py failed: the image keeps the Mac's file pictures"
+	fi
+	[ -n "$(ls "$WORK/pearicons"/*.icns 2>/dev/null)" ] && install -m 644 "$WORK/pearicons"/*.icns "$ROOT/usr/share/pearos/icons/CoreTypes/"
 	{ echo "pearOS symbol glyphs: /usr/share/pearos/glyphs/CoreGlyphs.car"; echo "Source (open, GPL-3.0): https://github.com/pearOS-bsd/glyphs"; echo
 	  echo "The file is data generated from the shapes of Mayonnaise (https://github.com/egely1337/mayonnaise, GPL-3.0) and from our own drawings."
-	  echo "It is read by CoreUI at run time; no program of this image is linked with that code.  No Apple artwork is in it."; echo
+	  echo "The pictures /usr/share/pearos/icons/CoreTypes/*.icns are our own drawings from the same repository (data files read by IconServices)."
+	  echo "They are read at run time; no program of this image is linked with that code.  No Apple artwork is in them."; echo
 	  if [ -n "$GLYPHS_DIR" ] && [ -f "$GLYPHS_DIR/NOTICE" ]; then cat "$GLYPHS_DIR/NOTICE"; echo; fi
 	  if [ -n "$GLYPHS_DIR" ] && [ -f "$GLYPHS_DIR/LICENSE" ]; then cat "$GLYPHS_DIR/LICENSE"; fi; } > "$ROOT/usr/share/doc/pearos/GLYPHS-LICENSE.txt"
 fi
