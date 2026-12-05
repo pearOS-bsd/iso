@@ -42,10 +42,12 @@ macdesktop_start()
 	rm -f $WS_SOCKET
 	# with a GPU driver loaded (wsbsd_gpu): the DRM/KMS display and the OpenGL ES compositor (WindowServer falls back to the software compositor by itself when EGL / GLES2 cannot start); when there is no
 	# /dev/dri/card0, a CI run, or WindowServer cannot take the display within a few seconds: the console framebuffer with the software compositor (wsd-fb)
+	# the frame-rate overlay (WindowServer -F) is a test aid, not part of the desktop: only with macdesktop_fps="YES" in rc.conf or when /etc/macdesktop.fps exists
+	FPSOPT=; { [ "$macdesktop_fps" = YES ] || [ -e /etc/macdesktop.fps ]; } && FPSOPT=-F
 	gpu_ok=0
 	case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
 		if [ -e /dev/dri/card0 ] && [ -x /usr/local/sbin/WindowServer ] && [ ! -e /var/run/wsbsd/nokms ]; then
-			mkdir -p /var/tmp/mesa_shader_cache; env HOME=/root MESA_SHADER_CACHE_DIR=/var/tmp/mesa_shader_cache EGL_LOG_LEVEL=info daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WS -b kms -c /dev/dri/card0 -r gl -t -F
+			mkdir -p /var/tmp/mesa_shader_cache; env HOME=/root MESA_SHADER_CACHE_DIR=/var/tmp/mesa_shader_cache EGL_LOG_LEVEL=info daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WS -b kms -c /dev/dri/card0 -r gl -t $FPSOPT
 			i=0; while [ $i -lt 40 ] && [ ! -S $WS_SOCKET ]; do sleep 0.25; i=$((i+1)); done
 			if [ -S $WS_SOCKET ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1; then gpu_ok=1; echo "macdesktop: KMS + GL display" > /dev/console 2>/dev/null
 			else pkill -f "WindowServer -b kms" 2>/dev/null; sleep 1; rm -f $WS_SOCKET; fi
@@ -53,7 +55,7 @@ macdesktop_start()
 	esac
 	if [ $gpu_ok = 0 ]; then
 		FB=/usr/local/sbin/wsd-fb; [ -x $FB ] || FB=$WS
-		daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $FB -b kms -c /dev/ttyv0 -t -F
+		daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $FB -b kms -c /dev/ttyv0 -t $FPSOPT
 	fi
 	# what the window server ended up with, appended to the GPU report (/var/log/wsbsd_gpu.log; also on the serial port with the desktop report): backend, driver, GPU or CPU compositing
 	( sleep 6; L=/var/log/wsbsd_gpu.log; W=/var/log/WindowServer.log
