@@ -136,7 +136,7 @@ if [ "$GLYPHS" != apple ]; then
 	if [ -n "$GLYPHS_ICONS" ] && [ -d "$GLYPHS_ICONS" ]; then rm -rf "$WORK/pearicons"; mkdir -p "$WORK/pearicons"; cp "$GLYPHS_ICONS"/*.icns "$WORK/pearicons/"
 	else
 		PYV=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
-		python3 -c 'import cairo, numpy' 2>/dev/null || pkg install -y ${PYV}-cairo ${PYV}-numpy >/dev/null 2>&1 || true
+		python3 -c 'import cairo, numpy' 2>/dev/null || pkg install -y ${PYV}-pycairo ${PYV}-numpy >/dev/null 2>&1 || true
 		rm -rf "$WORK/pearicons"; ( cd "$GLYPHS_DIR" && python3 gen_icons.py -o "$WORK/pearicons" ) || echo "NOTE: glyphs gen_icons.py failed: the image keeps the Mac's file pictures"
 	fi
 	[ -n "$(ls "$WORK/pearicons"/*.icns 2>/dev/null)" ] && install -m 644 "$WORK/pearicons"/*.icns "$ROOT/usr/share/pearos/icons/CoreTypes/"
