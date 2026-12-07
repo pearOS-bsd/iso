@@ -43,6 +43,8 @@ wsbsd_macdeps_start()
 			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
 		done
 	done
+	# the services that stay unrestricted (macdeps/system-resources.sh, 3 KB): pbs (d/darwin/pbs) reads it from /System/Library/CoreServices
+	[ -f /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist ] && mkdir -p /tmp/big/sl/CoreServices && cp /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist /tmp/big/sl/CoreServices/
 	# the Mac's coreservicesd (macdeps/system-resources.sh): rc.d/wsbsd_macstack runs it instead of the stand-in when it is there.  OFF by default: with it lsd waits for an answer of
 	# coreservicesd that does not come and the Dock has no icons (2026-12-01)
 	checkyesno wsbsd_coreservicesd_enable && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
