@@ -346,8 +346,9 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf "$ROOT/usr/libexec/pearos/NotificationCenter.app"; cp -R "$WORK/nc-out/NotificationCenter.app" "$ROOT/usr/libexec/pearos/NotificationCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/notificationcenter-cocoa/launchd/com.apple.notificationcenterui.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "NotificationCenter built"
 	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
+	# window tiling (apps/windowmanager-cocoa/inproc, docs/development/WINDOW-SNAPPING.md): compiled into the Finder (FC_EXTRA_SRC below): Window > Move & Resize, the drag of a window to the screen edge with the tile preview
 	# the Finder (apps/finder-cocoa): the Cocoa one, a Mach-O on the Mac's AppKit (desktop, windows, menus); it is the only Finder (the GNUstep one was removed from the repositories; the build stops when this does not build)
-	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
+	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" FC_EXTRA_SRC="$CCW/apps/windowmanager-cocoa/inproc/WMInProcess.m $CCW/apps/windowmanager-cocoa/WMTiling.c" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
 		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
 		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built (SDK ${FC_SDK:-26.0})"
