@@ -44,6 +44,9 @@ macdesktop_start()
 	# /dev/dri/card0, a CI run, or WindowServer cannot take the display within a few seconds: the console framebuffer with the software compositor (wsd-fb)
 	# the frame-rate overlay (WindowServer -F) is a test aid, not part of the desktop: only with macdesktop_fps="YES" in rc.conf or when /etc/macdesktop.fps exists
 	FPSOPT=; { [ "$macdesktop_fps" = YES ] || [ -e /etc/macdesktop.fps ]; } && FPSOPT=-F
+	# glass path: the window server paints the source of a glass's CAPortalLayer (the contents of NSGlassEffectView: the Finder's floating sidebar) after the tree when /tmp/ca-defer exists (WindowServer ca_scene.c);
+	# /tmp is a memory file system, so it is made at every boot, before the window server starts.  macdesktop_ca_defer="NO" in rc.conf leaves it out.
+	[ "${macdesktop_ca_defer:-YES}" = YES ] && touch /tmp/ca-defer
 	gpu_ok=0
 	case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
 		if [ -e /dev/dri/card0 ] && [ -x /usr/local/sbin/WindowServer ] && [ ! -e /var/run/wsbsd/nokms ]; then

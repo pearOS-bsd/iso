@@ -3,6 +3,8 @@
 #   OUT=dir               where the ISO goes (default wsbsd/iso-out)
 #   PLOADER_DIR=dir       the Ploader build (ploader_x64.efi, theme/, drivers_x64/): from the `ploader` job of .github/workflows/iso.yml
 #   SKIP_SOFTWARE=1       the software (GNUstep stack, WindowServer, apps) is already built and installed under /usr/local
+#   Glass path (Liquid Glass of AppKit), ON by default since 2026-12-07: dyld is built with the extended version map (DYLD_VERSIONMAP_EXTRA=0 builds the old table), the Finder is linked with SDK 26.0
+#   (FC_SDK=14.0 links the classic Finder), the rc script macdesktop touches /tmp/ca-defer (macdesktop_ca_defer="NO" in rc.conf turns that off).  Which programs it reaches: docs/development/FINDER-PIXEL-DIFF.md 'Glass path in the ISO'
 # The result: pearOS-UltraC0re-<arch>-<YY.MM>.iso (the year and month of the build; PEAROS_VERSION overrides), UEFI, Ploader first, FreeBSD's loader without screens, then the window server.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -265,7 +267,7 @@ else echo "NOTE: /open not built (needs the llvm package with ld64.lld, dyld and
 if [ -n "$OPENLD" ] && [ -n "$DYLD_DIR" ] && [ -f "$DYLD_DIR/tools/sdk/build-dyld.sh" ]; then
 	if sh "$DYLD_DIR/tools/sdk/build-dyld.sh" "$WORK/oss" "$WORK/dyld.pear" >"$WORK/dyld.log" 2>&1 && sh "$DYLD_DIR/tools/dyldcheck/build.sh" "$WORK/dyldcheck-out" >>"$WORK/dyld.log" 2>&1; then
 		install -d "$ROOT/usr/libexec/pearos"; install -m 755 "$WORK/dyld.pear" "$ROOT/usr/libexec/pearos/dyld"; install -m 755 "$WORK/dyldcheck-out/dyldcheck" "$ROOT/usr/libexec/pearos/dyldcheck"
-		echo "dyld built"
+		echo "dyld built"; grep -q "rows added" "$WORK/dyld.log" && echo "dyld: extended version map (SDK 14.4+ programs get the fall 2025 version set: Liquid Glass in AppKit)" || echo "NOTE: dyld has the OLD version map (DYLD_VERSIONMAP_EXTRA=0): SDK 26 programs stay in the classic look"
 	else echo "NOTE: dyld did not build (see $WORK/dyld.log): the image uses the Mac's"; tail -5 "$WORK/dyld.log"; fi
 else echo "NOTE: dyld not built (needs ld64.lld and the dyld repository): the image uses the Mac's"; fi
 # CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the
@@ -348,7 +350,7 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 	if [ -f "$CCW/apps/finder-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/finder-cocoa/build-bsd.sh" "$WORK/fc-out" >"$WORK/fc.log" 2>&1 && [ -x "$WORK/fc-out/Finder.app/Contents/MacOS/Finder" ]; then
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
 		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
-		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built"
+		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built (SDK ${FC_SDK:-26.0})"
 	else echo "ERROR: the Cocoa Finder did not build (see $WORK/fc.log); the image has no other Finder"; tail -15 "$WORK/fc.log" 2>/dev/null; exit 1; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
