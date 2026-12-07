@@ -19,10 +19,10 @@ pear_fetch() {   # repo ref dir
 	fetch -q -o "$WORK/$1.tgz" "https://github.com/pearOS-bsd/$1/archive/$2.tar.gz" 2>/dev/null && tar -xzf "$WORK/$1.tgz" -C "$3" --strip-components=1 2>/dev/null; rm -f "$WORK/$1.tgz"
 	[ -n "$(ls -A "$3" 2>/dev/null)" ]
 }
-pear_repo() {    # NAME [CHECKOUT]: the directory of a repository: the checkout given in the variable (D_DIR=..., SKYLIGHT_DIR=...), else fetched (PEAR_REF: the branch, default main)
+pear_repo() {    # NAME [CHECKOUT]: the directory of a repository: the checkout given in the variable (D_DIR=..., SKYLIGHT_DIR=...), else fetched (PEAR_REF: the branch, default main; PEAR_REF_<repo>, e.g. PEAR_REF_glyphs=glass/all, overrides it for one repository: the glass branches exist in a few repositories only)
 	if [ -n "$2" ] && [ -d "$2" ]; then echo "$2"; return 0; fi
 	d="$WORK/repos/$1"; [ -n "$PEAR_FRESH" ] && [ -z "$(eval echo \$PEAR_FRESHED_$1)" ] && { rm -rf "$d"; eval "PEAR_FRESHED_$1=1"; }	# PEAR_FRESH=1: fetch again (a WORK of an earlier build keeps its copies, which may be old)
-	[ -n "$(ls -A "$d" 2>/dev/null)" ] || pear_fetch "$1" "${PEAR_REF:-main}" "$d" || { echo "pearOS-bsd/$1 could not be fetched" >&2; return 1; }
+	[ -n "$(ls -A "$d" 2>/dev/null)" ] || pear_fetch "$1" "$(eval echo "\${PEAR_REF_$1:-${PEAR_REF:-main}}")" "$d" || { echo "pearOS-bsd/$1 could not be fetched" >&2; return 1; }
 	echo "$d"
 }
 # every repository pearOS is made of (github.com/pearOS-bsd): the daemons, the protocol, the window server, AppKit and the launcher, the frameworks, the programs
