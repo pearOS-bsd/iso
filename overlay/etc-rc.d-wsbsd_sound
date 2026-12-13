@@ -1,0 +1,43 @@
+#!/bin/sh
+# PROVIDE: wsbsd_sound
+# REQUIRE: FILESYSTEMS kld devfs
+# BEFORE: LOGIN mixer macdesktop wsbsd_macstack
+# KEYWORD: nojail
+# The default sound card.  The drivers come from loader.conf (snd_hda: the built-in audio of Intel and AMD machines and HDMI; snd_uaudio: USB) and from devmatch (older PCI cards).  On many machines the
+# first card FreeBSD finds is the HDMI output of the GPU, with no speakers behind it: when the default is such a digital output and there is an analog one, the analog one becomes the default.
+# coreaudiod (/usr/sbin/coreaudiod, the audio daemon of the Mac programs) plays on /dev/dsp, the default unit.  `sh wsbsd_sound pick FILE` prints the choice for a copy of /dev/sndstat.
+# the unit that should be the default instead of the present one (nothing: leave it)
+wsbsd_sound_pick()
+{
+	awk '
+	/^pcm[0-9]+:/ && /play/ {
+		unit = substr($1, 4, length($1) - 4)
+		desc = $0; sub(/^[^<]*</, "", desc); sub(/>[^>]*$/, "", desc)
+		digital = desc ~ /HDMI|DisplayPort|SPDIF|Digital/
+		if ($0 ~ /\) default/) { default_digital = digital }
+		if (digital) next
+		rank = desc ~ /Speaker|Internal/ ? 3 : desc ~ /Rear Analog/ ? 2 : desc ~ /Analog/ ? 1 : 0
+		if (rank > best) { best = rank; pick = unit }
+	}
+	END { if (default_digital && best > 0) print pick }' "$1"
+}
+
+[ "$1" = pick ] && { wsbsd_sound_pick "$2"; exit 0; }
+
+. /etc/rc.subr
+name="wsbsd_sound"
+rcvar="wsbsd_sound_enable"
+start_cmd="wsbsd_sound_start"
+stop_cmd=":"
+
+wsbsd_sound_start()
+{
+	[ -r /dev/sndstat ] || return 0
+	unit=$(wsbsd_sound_pick /dev/sndstat)
+	[ -n "$unit" ] && sysctl hw.snd.default_unit="$unit" >/dev/null && echo "wsbsd_sound: default sound card pcm$unit"
+	return 0
+}
+
+load_rc_config $name
+: ${wsbsd_sound_enable:=YES}
+run_rc_command "$1"

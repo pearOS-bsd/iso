@@ -322,6 +322,10 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		[ -x "$WORK/darwin-out/windowmanager/out/WindowManager" ] && install -m 755 "$WORK/darwin-out/windowmanager/out/WindowManager" "$ROOT/usr/libexec/pearos/WindowManager" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/windowmanager/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: WindowManager was not built"	# the Dock's NSXPC peer com.apple.windowmanager.external and "click wallpaper to reveal desktop" (docs/development/DESKTOP-REVEAL.md): RunAtLoad, as the user
 		# the view-service broker (ViewBridgeAuxiliary) and the Quick Look jobs (QuickLookUIService, quicklookd, ui.helper, ThumbnailsAgent): jobs of the Mach launchd whose programs are Apple's own, from the cache disk (macdeps/framework-resources.sh); on demand, as the user (docs/development/QUICKLOOK.md)
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/viewbridge/launchd/*.plist "$D_DIR"/darwin/quicklook/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no Quick Look / ViewBridge job plists in d"
+		# coreaudiod (d/darwin/coreaudiod): the audio daemon of the Mac programs, at the Mac's path, a job of the Mach launchd started when a program asks for com.apple.audio.audiohald; it plays into FreeBSD sound(4)
+		if [ -x "$WORK/darwin-out/coreaudiod/out/coreaudiod" ]; then
+			install -d "$ROOT/usr/sbin" "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/coreaudiod/out/coreaudiod" "$ROOT/usr/sbin/coreaudiod" && install -m 644 "$D_DIR"/darwin/coreaudiod/launchd/com.apple.audio.coreaudiod.plist "$ROOT/usr/libexec/pearos/jobs/"
+		else echo "NOTE: coreaudiod was not built: the Mac programs will have no sound"; fi
 		install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/libexec/pearos/mkfolders.sh" 2>/dev/null || true
 		echo "darwin stack built: $(ls "$ROOT/usr/libexec/pearos" | tr '\n' ' ')"
 	else echo "NOTE: the darwin stack did not build (see $WORK/darwin.log)"; tail -5 "$WORK/darwin.log"; fi
@@ -436,6 +440,7 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macdep
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_wifi" "$ROOT/$d/rc.d/wsbsd_wifi"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_bluetooth" "$ROOT/$d/rc.d/wsbsd_bluetooth"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_gpu" "$ROOT/$d/rc.d/wsbsd_gpu"; done
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_sound" "$ROOT/$d/rc.d/wsbsd_sound"; done	# the default sound card: the analog one rather than HDMI
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_ssh" "$ROOT/$d/rc.d/wsbsd_ssh"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-airportd" "$ROOT/$d/rc.d/airportd"; install -m 755 "$HERE/overlay/etc-rc.d-usernoted" "$ROOT/$d/rc.d/usernoted"; done
 # no text login on the screen: the window server owns it (the serial console keeps its login)
@@ -448,6 +453,9 @@ for d in etc private/etc usr/local/etc; do          # FreeBSD's zsh reads its gl
 	cp "$HERE/overlay/etc-zprofile" "$ROOT/$d/zprofile"; cp "$HERE/overlay/etc-zshrc" "$ROOT/$d/zshrc"
 done
 pw -R "$ROOT" usermod root -s /bin/zsh
+# the account coreaudiod runs as, with the Mac's name and ids
+pw -R "$ROOT" groupshow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" groupadd _coreaudiod -g 202
+pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _coreaudiod -u 202 -g 202 -c "Core Audio Daemon" -d /var/empty -s /usr/sbin/nologin
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }

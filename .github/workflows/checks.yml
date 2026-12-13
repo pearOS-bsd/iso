@@ -1,0 +1,15 @@
+name: checks
+on:
+  push:
+    paths: ['build.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+  pull_request:
+    paths: ['build.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The shell scripts parse
+        run: for f in build.sh licenses/audit.sh overlay/etc-rc.d-*; do sh -n "$f" || exit 1; done
+      - name: The choice of the default sound card
+        run: sh test/sound-pick.sh

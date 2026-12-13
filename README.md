@@ -30,3 +30,6 @@ The programs of the Mac (our Control Center, Terminal ...) run on the Mac's own 
 Passed: our dyld in use (`dyldcheck`); Dock, Spotlight (Cmd-Space), Control Center (panel opens); one menu bar (SystemUIServer's, the cache disk of the test has no SF Symbols); Bonjour for a Mac program (`d/bsd/mdnsd/check`); our CoreFoundation passes `cfcheck` (it is in `/usr/local/lib/pearos-cf`, the system uses Apple's); Metal compute and render (`wsbsd_metal` started by hand, it is off by default).
 Open: 4 Dock icons broken in 1 of 2 boots (intermittent, cause unknown); `lsd` crashes in some boots (seen with the Mac's dyld too); a click on the Spotlight icon of the bar did not open it.
 
+
+## Sound
+`coreaudiod` (`d/darwin/coreaudiod`) is built with the other daemons and installed as `/usr/sbin/coreaudiod`, with its launchd job in `/usr/libexec/pearos/jobs` (started when a Mac program asks for `com.apple.audio.audiohald`, as the user `_coreaudiod`).  The drivers come from `boot/loader.conf` (`snd_hda`, `snd_uaudio`) and devmatch; `rc.d/wsbsd_sound` makes the analog card the default when FreeBSD chose an HDMI output.  The client is the `CoreAudio.framework` of the owner's cache disk: without the disk the Mac programs, and so their sound, do not run.
