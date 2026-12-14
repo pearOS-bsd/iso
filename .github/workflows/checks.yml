@@ -13,3 +13,5 @@ jobs:
         run: for f in build.sh licenses/audit.sh overlay/etc-rc.d-*; do sh -n "$f" || exit 1; done
       - name: The choice of the default sound card
         run: sh test/sound-pick.sh
+      - name: The links to the files of the cache disk
+        run: sh test/macdeps-links.sh

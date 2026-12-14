@@ -13,6 +13,15 @@ name="wsbsd_macdeps"
 rcvar="wsbsd_macdeps_enable"
 start_cmd="wsbsd_macdeps_start"
 stop_cmd=":"
+# link_files SRC DST: a symlink in DST for every file under SRC, with its folders (test/macdeps-links.sh).  The folder comes from the whole path of the link: "${f%/*}" of a file
+# directly in SRC is the name itself, which made a folder of that name with the link inside (every alert sound in Sounds)
+link_files()
+{
+	( cd "$1" && find . -type f ) | sed "s,^\./,," | while read -r f; do
+		t="$2/$f"; mkdir -p "${t%/*}" && ln -sf "$1/$f" "$t"
+	done
+}
+
 wsbsd_macdeps_start()
 {
 	D=/dev/msdosfs/MACCACHE
@@ -39,9 +48,7 @@ wsbsd_macdeps_start()
 	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
 	for k in "Keyboard Layouts" CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
 		[ -d "/System/Volumes/System/Library/$k" ] || continue
-		( cd "/System/Volumes/System/Library/$k" && find . -type f ) | sed "s,^\./,," | while read -r f; do
-			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
-		done
+		link_files "/System/Volumes/System/Library/$k" "/tmp/big/sl/$k"
 	done
 	# the services that stay unrestricted (macdeps/system-resources.sh, 3 KB): pbs (d/darwin/pbs) reads it from /System/Library/CoreServices
 	[ -f /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist ] && mkdir -p /tmp/big/sl/CoreServices && cp /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist /tmp/big/sl/CoreServices/
