@@ -326,6 +326,10 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		if [ -x "$WORK/darwin-out/coreaudiod/out/coreaudiod" ]; then
 			install -d "$ROOT/usr/sbin" "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/coreaudiod/out/coreaudiod" "$ROOT/usr/sbin/coreaudiod" && install -m 644 "$D_DIR"/darwin/coreaudiod/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"
 		else echo "NOTE: coreaudiod was not built: the Mac programs will have no sound"; fi
+		# the volume and mute keys (d/darwin/bezelservices; on the Mac a plug-in of loginwindow): a job of the console user
+		if [ -x "$WORK/darwin-out/bezelservices/out/bezelservices" ]; then
+			install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/bezelservices/out/bezelservices" "$ROOT/usr/libexec/pearos/bezelservices" && install -m 644 "$D_DIR"/darwin/bezelservices/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"
+		else echo "NOTE: bezelservices was not built: the volume keys will do nothing"; fi
 		install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/libexec/pearos/mkfolders.sh" 2>/dev/null || true
 		echo "darwin stack built: $(ls "$ROOT/usr/libexec/pearos" | tr '\n' ' ')"
 	else echo "NOTE: the darwin stack did not build (see $WORK/darwin.log)"; tail -5 "$WORK/darwin.log"; fi
