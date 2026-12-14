@@ -87,6 +87,13 @@ if [ -n "$M2V_DIR" ] && [ -f "$M2V_DIR/scripts/pearos-helper-build.sh" ]; then
 	install -d /usr/local/libexec
 	TMPDIR="$WORK" sh "$M2V_DIR/scripts/pearos-helper-build.sh" /usr/local/libexec >"$WORK/m2v.log" 2>&1 && echo "pear-metal-helper built" || { echo "NOTE: pear-metal-helper did not build (see $WORK/m2v.log)"; tail -5 "$WORK/m2v.log"; }
 else echo "NOTE: pearOS-bsd/metal2vulkan not fetched: no Metal in the image"; fi
+# pear-msl: the Metal Shading Language compiler of newLibraryWithSource: (Metal repo, compiler/), run by pear-metal-helper; clang from the llvm19 package is linked in,
+# libLLVM.so.19.1 is the one Mesa needs.  BSD (compiler/ 2-clause, upstream/reef-msl 3-clause: its notice goes with it).
+if [ -f "$METAL_DIR/compiler/build-bsd.sh" ]; then
+	pkg info -e llvm19 >/dev/null 2>&1 || pkg install -y llvm19 >/dev/null 2>&1 || true
+	install -d /usr/local/libexec
+	sh "$METAL_DIR/compiler/build-bsd.sh" "$WORK/msl" >"$WORK/msl.log" 2>&1 && install -m 755 "$WORK/msl/pear-msl" /usr/local/libexec/pear-msl && echo "pear-msl built" || { echo "NOTE: pear-msl did not build (see $WORK/msl.log): no newLibraryWithSource:"; tail -5 "$WORK/msl.log"; }
+fi
 (cd "$WSRV_DIR" && gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" fb >/dev/null && install -d /usr/local/sbin && install -m 755 WindowServer /usr/local/sbin/wsd-fb && { gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" full >"$WORK/wsd-full.log" 2>&1 && install -m 755 WindowServer /usr/local/sbin/WindowServer || { echo "NOTE: gmake full failed (no Mesa / libdrm?), WindowServer is the framebuffer build"; tail -5 "$WORK/wsd-full.log"; install -m 755 wsd-fb /usr/local/sbin/WindowServer 2>/dev/null || cp /usr/local/sbin/wsd-fb /usr/local/sbin/WindowServer; }; } && gmake wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor >/dev/null && install -d /usr/local/bin && install -m 755 wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor /usr/local/bin/)
 (install -d /usr/local/bin; cc -O2 -o /usr/local/bin/dmgtool "$WS/dmg/dmgtool.c" -lz -lbz2 2>"$WORK/dmgtool.log" || echo "NOTE: dmgtool did not build"; cd "$WSRV_DIR/src" && for f in client compositor_sw region ipc evrec buffer; do cc -O2 -fPIC -std=c99 -D_DEFAULT_SOURCE -I"$WSRV_DIR/include" -I"$SKYLIGHT_DIR/include" -c $f.c -o "$WORK/ws_$f.o"; done; cc -shared -o /usr/local/lib/libwsclient.so "$WORK"/ws_*.o -lm)
 sh "$WS/sdk/build-compat.sh" "$WORK/compat" > "$WORK/compat.log" 2>&1; install -m 755 "$WORK/compat/libwsbsdcompat.so" /usr/local/lib/libwsbsdcompat.so; install -m 755 "$WORK/compat/libQuartzCore.so" /usr/local/lib/libQuartzCore.so
@@ -156,7 +163,7 @@ mkdir -p "$ROOT/usr/local"
 PDFLIBS="$(cd / && ls usr/local/lib/libpoppler-glib.so* usr/local/lib/libEGL_mesa.so* usr/local/lib/libGLX_mesa.so* 2>/dev/null)"   # libEGL_mesa / libGLX_mesa: the Mesa vendor libraries libglvnd dlopens (without them eglGetPlatformDisplay fails with EGL_BAD_PARAMETER and no GL compositor starts)
 echo "$PDFLIBS" | grep -q libEGL_mesa || echo "NOTE: libEGL_mesa.so is not installed, the GL compositor cannot start"
 true   # dlopen'ed by PDFImage.m: the dependency scan below follows them
-tar -C / -cf - $PDFLIBS $(cd / && ls -d usr/local/sbin/mdnsd usr/local/lib/libdns_sd.so* usr/local/share/licenses/mDNSResponder-* 2>/dev/null) usr/local/GNUstep usr/local/sbin/lsof usr/local/sbin/WindowServer usr/local/sbin/wsd-fb usr/local/lib/dri usr/local/lib/gbm usr/local/share/glvnd usr/local/share/drirc.d usr/local/sbin/spctl $(cd / && ls -d usr/local/libexec/pear-metal-helper usr/local/lib/libvulkan.so* usr/local/lib/libvulkan_*.so usr/local/share/vulkan 2>/dev/null) usr/local/bin usr/local/libexec/dyld usr/local/lib/libwsclient.so usr/local/lib/libwsbsdcompat.so usr/local/lib/libQuartzCore.so usr/local/share/fonts usr/local/etc/fonts usr/local/share/wsbsd usr/local/bin/zsh usr/local/bin/sudo usr/local/libexec/sudo usr/local/lib/sudo usr/local/share/zsh usr/local/share/zsh-autosuggestions usr/local/lib/zsh usr/local/share/icu usr/local/lib/libicudata.so usr/local/lib/libicudata.so.76 usr/local/lib/libicudata.so.76.1 2>/dev/null | tar -C "$ROOT" -xpf -
+tar -C / -cf - $PDFLIBS $(cd / && ls -d usr/local/sbin/mdnsd usr/local/lib/libdns_sd.so* usr/local/share/licenses/mDNSResponder-* 2>/dev/null) usr/local/GNUstep usr/local/sbin/lsof usr/local/sbin/WindowServer usr/local/sbin/wsd-fb usr/local/lib/dri usr/local/lib/gbm usr/local/share/glvnd usr/local/share/drirc.d usr/local/sbin/spctl $(cd / && ls -d usr/local/libexec/pear-metal-helper usr/local/libexec/pear-msl usr/local/lib/libvulkan.so* usr/local/lib/libvulkan_*.so usr/local/share/vulkan 2>/dev/null) usr/local/bin usr/local/libexec/dyld usr/local/lib/libwsclient.so usr/local/lib/libwsbsdcompat.so usr/local/lib/libQuartzCore.so usr/local/share/fonts usr/local/etc/fonts usr/local/share/wsbsd usr/local/bin/zsh usr/local/bin/sudo usr/local/libexec/sudo usr/local/lib/sudo usr/local/share/zsh usr/local/share/zsh-autosuggestions usr/local/lib/zsh usr/local/share/icu usr/local/lib/libicudata.so usr/local/lib/libicudata.so.76 usr/local/lib/libicudata.so.76.1 2>/dev/null | tar -C "$ROOT" -xpf -
 mkdir -p "$ROOT/usr/sbin"; ln -sf /usr/local/sbin/lsof "$ROOT/usr/sbin/lsof"       # where the Mac's applications look for it
 # guest tools of VMware and VirtualBox (before the library scan, which then follows their dependencies)
 sh "$HERE/tools/guesttools.sh" "$ROOT" || echo "NOTE: guest tools failed"
@@ -426,6 +433,9 @@ if [ -f "$METAL_DIR/driver/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$W
 	if SDK_WORK="$WORK/oss" sh "$MTW/Metal/driver/build-bsd.sh" "$WORK/mtl-out" >"$WORK/mtl.log" 2>&1 && [ -f "$WORK/mtl-out/PearMetalDriver.bundle/Contents/MacOS/PearMetalDriver" ]; then
 		install -d "$ROOT/System/Library/Extensions"; rm -rf "$ROOT/System/Library/Extensions/PearMetalDriver.bundle"; cp -R "$WORK/mtl-out/PearMetalDriver.bundle" "$ROOT/System/Library/Extensions/"
 	else echo "NOTE: PearMetalDriver did not build (see $WORK/mtl.log)"; tail -5 "$WORK/mtl.log"; fi
+fi
+if [ -x "$ROOT/usr/local/libexec/pear-msl" ]; then
+	install -d "$ROOT/usr/local/share/licenses/pear-msl"; install -m 644 "$METAL_DIR/upstream/reef-msl/LICENSE" "$METAL_DIR/upstream/reef-msl/NOTICE" "$ROOT/usr/local/share/licenses/pear-msl/"
 fi
 if [ -x "$ROOT/usr/local/libexec/pear-metal-helper" ] && [ -n "$M2V_DIR" ]; then
 	L="$ROOT/usr/local/share/licenses/pear-metal-helper"; install -d "$L"
