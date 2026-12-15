@@ -54,7 +54,9 @@ def noplst(p): p['resource-fork'].pop('plst', None)
 def attr(p):
     for b in p['resource-fork']['blkx']: b['Attributes'] = '0x0050'
 def master(kk): kk[352:356] = struct.pack('>I', 2); kk[356:360] = struct.pack('>I', 32)
+def var1(kk): kk[488:492] = struct.pack('>I', 1)
 run('apple')
+run('variant1', kmut=var1, raw_xml=True)
 run('rexml', raw_xml=False)
 run('seg', kmut=seg, raw_xml=True)
 run('uuid', kmut=uuid, raw_xml=True)
