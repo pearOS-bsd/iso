@@ -47,7 +47,7 @@ ln -s "$WSRV_DIR" "$W/WindowServer"; ln -s "$SKYLIGHT_DIR" "$W/SkyLight"; ln -s 
 # copies, not links: the scripts reach their neighbours with "$D/../sdk" and the kernel resolves ".." through a link into the repository, not into this tree
 put() { mkdir -p "$2"; (cd "$1" && tar cf - --exclude .git .) | (cd "$2" && tar xf -); }
 for l in "$SDK_DIR:sdk" "$SDK_DIR/defaults:defaults" "$QC_DIR:quartzcore" "$COREUI_DIR:coreui" "$APPKIT_DIR:appkit" "$OPEN_DIR:open" \
-	"$LS_DIR:launchservices" "$LS_DIR/desktop-pictures:desktop-pictures" "$HERE:iso" "$HERE/ci:ci" "$HERE/ports:ports" "$HERE/dmg:dmg" \
+	"$LS_DIR:launchservices" "$LS_DIR/desktop-pictures:desktop-pictures" "$HERE:iso" "$HERE/ci:ci" "$HERE/ports:ports" "$HERE/dmg:dmg" "$HERE/pkg:pkg" \
 	"$APPS_DIR/finder-cocoa:finder-cocoa" "$APPS_DIR/topbar:topbar" "$APPS_DIR/loginwindow:loginwindow"; do put "${l%%:*}" "$WS/${l##*:}"; done
 for p in terminal textedit ksa uitest; do put "$APPS_DIR/$p" "$W/$p"; done
 
@@ -96,6 +96,8 @@ if [ -f "$METAL_DIR/compiler/build-bsd.sh" ]; then
 fi
 (cd "$WSRV_DIR" && gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" fb >/dev/null && install -d /usr/local/sbin && install -m 755 WindowServer /usr/local/sbin/wsd-fb && { gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" full >"$WORK/wsd-full.log" 2>&1 && install -m 755 WindowServer /usr/local/sbin/WindowServer || { echo "NOTE: gmake full failed (no Mesa / libdrm?), WindowServer is the framebuffer build"; tail -5 "$WORK/wsd-full.log"; install -m 755 wsd-fb /usr/local/sbin/WindowServer 2>/dev/null || cp /usr/local/sbin/wsd-fb /usr/local/sbin/WindowServer; }; } && gmake wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor >/dev/null && install -d /usr/local/bin && install -m 755 wsspace wsshot wsclick wskey wsdrag wswins wsfps wsmove wscursor /usr/local/bin/)
 (install -d /usr/local/bin; sh "$WS/dmg/build.sh" "$WORK/dmg" >"$WORK/dmgtool.log" 2>&1 && install -m 755 "$WORK/dmg/dmgtool" "$WORK/dmg/hdiutil" /usr/local/bin/ || echo "NOTE: dmgtool / hdiutil did not build (see $WORK/dmgtool.log)"; cd "$WSRV_DIR/src" && for f in client compositor_sw region ipc evrec buffer; do cc -O2 -fPIC -std=c99 -D_DEFAULT_SOURCE -I"$WSRV_DIR/include" -I"$SKYLIGHT_DIR/include" -c $f.c -o "$WORK/ws_$f.o"; done; cc -shared -o /usr/local/lib/libwsclient.so "$WORK"/ws_*.o -lm)
+# installer (pkg/): installs .pkg packages with the command line of the Mac's /usr/sbin/installer, at the Mac's path
+sh "$WS/pkg/build.sh" "$WORK/pkg" >"$WORK/pkg.log" 2>&1 || echo "NOTE: installer did not build (see $WORK/pkg.log)"
 sh "$WS/sdk/build-compat.sh" "$WORK/compat" > "$WORK/compat.log" 2>&1; install -m 755 "$WORK/compat/libwsbsdcompat.so" /usr/local/lib/libwsbsdcompat.so; install -m 755 "$WORK/compat/libQuartzCore.so" /usr/local/lib/libQuartzCore.so
 # Wi-Fi: CoreWLAN, CoreWiFi and airportd, laid out as on the Mac (installed below under /System and /usr/libexec)
 sh "$WS/sdk/build-corewlan.sh" "$WORK/cw" > "$WORK/corewlan.log" 2>&1; WSBSD="$WS" sh "$D_DIR/bsd/airportd/build.sh" "$WORK/cw" >> "$WORK/corewlan.log" 2>&1; [ -x "$WORK/cw/usr/libexec/airportd" ] || { echo "airportd did not build"; tail -20 "$WORK/corewlan.log"; exit 1; }
@@ -166,6 +168,7 @@ true   # dlopen'ed by PDFImage.m: the dependency scan below follows them
 tar -C / -cf - $PDFLIBS $(cd / && ls -d usr/local/sbin/mdnsd usr/local/lib/libdns_sd.so* usr/local/share/licenses/mDNSResponder-* 2>/dev/null) usr/local/GNUstep usr/local/sbin/lsof usr/local/sbin/WindowServer usr/local/sbin/wsd-fb usr/local/lib/dri usr/local/lib/gbm usr/local/share/glvnd usr/local/share/drirc.d usr/local/sbin/spctl $(cd / && ls -d usr/local/libexec/pear-metal-helper usr/local/libexec/pear-msl usr/local/lib/libvulkan.so* usr/local/lib/libvulkan_*.so usr/local/share/vulkan 2>/dev/null) usr/local/bin usr/local/libexec/dyld usr/local/lib/libwsclient.so usr/local/lib/libwsbsdcompat.so usr/local/lib/libQuartzCore.so usr/local/share/fonts usr/local/etc/fonts usr/local/share/wsbsd usr/local/bin/zsh usr/local/bin/sudo usr/local/libexec/sudo usr/local/lib/sudo usr/local/share/zsh usr/local/share/zsh-autosuggestions usr/local/lib/zsh usr/local/share/icu usr/local/lib/libicudata.so usr/local/lib/libicudata.so.76 usr/local/lib/libicudata.so.76.1 2>/dev/null | tar -C "$ROOT" -xpf -
 mkdir -p "$ROOT/usr/sbin"; ln -sf /usr/local/sbin/lsof "$ROOT/usr/sbin/lsof"       # where the Mac's applications look for it
 [ -x /usr/local/bin/hdiutil ] && mkdir -p "$ROOT/usr/bin" && ln -sf /usr/local/bin/hdiutil "$ROOT/usr/bin/hdiutil"       # the Mac's path
+[ -x "$WORK/pkg/installer" ] && install -d "$ROOT/usr/local/sbin" && install -m 755 "$WORK/pkg/installer" "$ROOT/usr/local/sbin/installer" && ln -sf /usr/local/sbin/installer "$ROOT/usr/sbin/installer"
 # guest tools of VMware and VirtualBox (before the library scan, which then follows their dependencies)
 sh "$HERE/tools/guesttools.sh" "$ROOT" || echo "NOTE: guest tools failed"
 # Wi-Fi / Bluetooth firmware, usbmuxd + libimobiledevice (iPhone tethering)

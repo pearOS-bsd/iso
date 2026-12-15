@@ -1,0 +1,28 @@
+#!/bin/sh
+# sh test.sh BINDIR: packages made by test/mkpkg.py, installed with `installer` into a folder as the target volume (no root needed), checked file by file.
+set -e
+H="$(cd "$(dirname "$0")" && pwd)"; B="$(cd "$1" && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir "$T/p" "$T/v" "$T/v/usr" "$T/v/usr/local" "$T/v/usr/local/etc"
+chmod 700 "$T/v/usr/local/etc"; echo keep > "$T/v/usr/local/etc/other"
+python3 "$H/test/mkpkg.py" "$T/p"
+mode() { ls -ld "$1" | cut -c1-10; }
+[ "$("$B/installer" -pkginfo -pkg "$T/p/good.pkg")" = Good ]
+"$B/installer" -pkg "$T/p/good.pkg" -target "$T/v" > "$T/out"
+grep -q "installer: The install was successful." "$T/out"
+[ "$(cat "$T/v/Applications/A.app/run")" = binary ] && [ -x "$T/v/Applications/A.app/run" ] && [ "$(readlink "$T/v/Applications/A.app/link")" = run ]
+[ "$(cat "$T/v/usr/local/bin/tool")" = "tool 2" ] && [ "$(cat "$T/v/usr/local/etc/conf")" = x=1 ] && [ "$(mode "$T/v/usr/local/etc/conf")" = -rw------- ]
+[ "$(mode "$T/v/usr/local/etc")" = drwx------ ] && [ "$(cat "$T/v/usr/local/etc/other")" = keep ]
+[ "$(cat "$T/v/pre.log")" = "pre $T/v/usr/local $T/v" ] && [ "$(cat "$T/v/post.log")" = "tool 2" ]
+grep -q "<string>usr/local</string>" "$T/v/var/db/receipts/org.example.tool.plist"
+python3 -c 'import plistlib,sys; d=plistlib.load(open(sys.argv[1],"rb")); assert d["PackageIdentifier"]=="org.example.app" and d["PackageVersion"]=="1.2" and d["InstallPrefixPath"]=="/" and d["PackageFileName"]=="good.pkg"' "$T/v/var/db/receipts/org.example.app.plist"
+echo "ok install (two components, pbzx and gzip payloads, scripts, receipts, existing folders kept)"
+# again over itself
+"$B/installer" -pkg "$T/p/good.pkg" -target "$T/v" > /dev/null; echo "ok reinstall"
+rm -rf "$T/v/Applications"
+! "$B/installer" -pkg "$T/p/fails.pkg" -target "$T/v" > /dev/null 2>&1; [ ! -e "$T/v/Applications" ] && [ ! -e "$T/v/var/db/receipts/org.example.fails.plist" ]
+echo "ok a failing preinstall stops the installation"
+! "$B/installer" -pkg "$T/p/protected.pkg" -target "$T/v" > /dev/null 2>&1; [ ! -e "$T/v/usr/bin/true" ]
+echo "ok the folders of the system are protected"
+"$B/installer" -pkg "$T/p/hostile.pkg" -target "$T/v" > /dev/null
+[ ! -e "$T/escape" ] && [ ! -e "$T/escape2" ] && [ ! -e "$T/escape3" ] && [ "$(cat "$T/v/fine")" = yes ]
+echo "ok nothing leaves the volume"
