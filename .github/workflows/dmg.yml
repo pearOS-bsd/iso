@@ -32,7 +32,6 @@ jobs:
             sh dmg/test.sh /tmp/dmg-out
   macos:
     # known red until Apple's hdiutil accepts the images of ours (direction B, see docs notes/power-dmg-pkg round 3): informational, does not fail the workflow
-    continue-on-error: true
     # the same images to Apple's hdiutil and to ours, both directions (dmg/compare-mac.sh)
     runs-on: macos-latest
     steps:
