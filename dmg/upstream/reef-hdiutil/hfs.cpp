@@ -13,7 +13,12 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <stdlib.h>
+#define getrandom(b, n, f) (arc4random_buf((b), (n)), (ssize_t)(n))
+#else
 #include <sys/random.h>
+#endif
 #include <unicode/unorm2.h>
 #include <unistd.h>
 
