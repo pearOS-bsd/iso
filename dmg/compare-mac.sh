@@ -64,9 +64,9 @@ def patched(name, fn):
     x2 = x[:m.start(2)] + enc + x[m.end(2):]
     k = bytearray(d[-512:]); body = bytes(d[:offo]) + x2.encode('latin1')
     k[216:232] = struct.pack('>QQ', offo, len(x2)); open(t + '/v-' + name + '.dmg', 'wb').write(body + bytes(k))
-patched('desc1', lambda b: b.__setitem__(slice(36, 40), struct.pack('>I', 1)))
+patched('desc1', lambda b: b.__setitem__(slice(36, 40), struct.pack('>I', 0xfffffffe)))
 patched('buf0', lambda b: b.__setitem__(slice(32, 36), struct.pack('>I', 0)))
-patched('desc1buf0', lambda b: (b.__setitem__(slice(36, 40), struct.pack('>I', 1)), b.__setitem__(slice(32, 36), struct.pack('>I', 0))))
+patched('desc1buf0', lambda b: (b.__setitem__(slice(36, 40), struct.pack('>I', 0xfffffffe)), b.__setitem__(slice(32, 36), struct.pack('>I', 0))))
 PY
 	for v in desc1 buf0 desc1buf0; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
 	echo "== Apple NONE"; $A imageinfo "$T/n-UDRO.dmg" 2>&1 | head -3
