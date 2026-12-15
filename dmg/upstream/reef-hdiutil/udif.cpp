@@ -17,7 +17,12 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <lzma.h>
+#ifdef __APPLE__
+#include <stdlib.h>
+#define getrandom(b, n, f) (arc4random_buf((b), (n)), (ssize_t)(n))
+#else
 #include <sys/random.h>
+#endif
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
