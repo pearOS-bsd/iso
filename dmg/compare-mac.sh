@@ -35,9 +35,31 @@ for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 	else res 1 "B $f: ours writes it"; head -3 "$T/log"; fi
 done
 if [ -n "$DIAG" ]; then
-	echo "--- diag: UDRO of Apple, then ours"
-	for w in "$T/a-UDRO.dmg" "$T/o-UDRO.dmg"; do echo "== $w"; ls -l "$w"; tail -c 512 "$w" | xxd | head -40; $A imageinfo "$w" 2>&1 | head -50; done
-	echo "--- Apple's attach -verbose of ours"; $A attach -verbose -nobrowse -readonly -noverify -mountpoint "$T/m" "$T/o-UDRO.dmg" 2>&1 | tail -15
+	echo "--- diag: the property list of Apple's UDRO, then ours"
+	for w in "$T/a-UDRO.dmg" "$T/o-UDRO.dmg"; do
+		echo "== $w"
+		python3 - "$w" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read(); k = d[-512:]
+off, ln = struct.unpack('>QQ', k[216:232])
+x = d[off:off + ln].decode('latin1')
+import re
+x = re.sub(r'<data>[^<]*</data>', lambda m: '<data>%d chars</data>' % len(m.group(0)), x)
+print(x[:3500])
+PY
+	done
+	echo "--- diag: koly edits of ours, which does Apple recognise"
+	python3 - "$T/o-UDRO.dmg" "$T" <<'PY'
+import sys, shutil
+src, t = sys.argv[1], sys.argv[2]
+def variant(name, edit):
+    d = bytearray(open(src, 'rb').read()); n = len(d) - 512
+    edit(d, n); open(t + '/v-' + name + '.dmg', 'wb').write(d)
+variant('seg0', lambda d, n: d.__setitem__(slice(n + 56, n + 80), bytes(24)))
+variant('nodatacrc', lambda d, n: d.__setitem__(slice(n + 80, n + 84), bytes(4)))
+variant('both', lambda d, n: (d.__setitem__(slice(n + 56, n + 84), bytes(28))))
+PY
+	for v in seg0 nodatacrc both; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
 fi
 # the output of attach, the same image: Apple's -plist keys against ours (our device is a record, see hdiutil.sh)
 rm -rf "$T/m1" "$T/m2"; mkdir "$T/m1" "$T/m2"
