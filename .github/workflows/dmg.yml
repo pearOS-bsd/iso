@@ -42,4 +42,4 @@ jobs:
           export CPATH="$ICU/include:$(brew --prefix xz)/include" LIBRARY_PATH="$ICU/lib:$(brew --prefix xz)/lib"
           sh dmg/build.sh "$PWD/out"
       - name: Apple's against ours
-        run: sh dmg/compare-mac.sh out
+        run: DIAG=1 sh dmg/compare-mac.sh out

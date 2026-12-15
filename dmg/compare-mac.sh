@@ -16,7 +16,7 @@ echo "Apple: $($A version 2>/dev/null | head -1)"
 for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 	# A: Apple writes, ours reads
 	rm -f "$T/a-$f.dmg"; rm -rf "$T/xa"
-	if $A create -quiet -srcfolder "$T/src" -volname "Cmp $f" -format $f "$T/a-$f" >"$T/log" 2>&1; then
+	if $A create -quiet -fs HFS+ -srcfolder "$T/src" -volname "Cmp $f" -format $f "$T/a-$f" >"$T/log" 2>&1; then
 		"$B/dmgtool" extract "$T/a-$f.dmg" "$T/xa" >"$T/log" 2>&1; rc=$?
 		if [ $rc = 0 ] && sums "$T/xa" | diff "$T/want" - >"$T/d" 2>&1 && [ "$(readlink "$T/xa/link")" = numbers.txt ]; then res 0 "A $f: Apple writes, ours reads (files and symlink equal)"
 		else res 1 "A $f: Apple writes, ours reads (rc=$rc)"; head -5 "$T/d" "$T/log" 2>/dev/null; fi
@@ -25,7 +25,7 @@ for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 	# B: ours writes, Apple reads
 	rm -f "$T/o-$f.dmg"
 	if "$B/hdiutil" create -quiet -srcfolder "$T/src" -volname "Cmp $f" -format $f "$T/o-$f" >"$T/log" 2>&1; then
-		if $A verify -quiet "$T/o-$f.dmg" >"$T/log" 2>&1; then res 0 "B $f: Apple verifies ours"; else res 1 "B $f: Apple verifies ours"; head -3 "$T/log"; fi
+		if $A verify "$T/o-$f.dmg" >"$T/log" 2>&1; then res 0 "B $f: Apple verifies ours"; else res 1 "B $f: Apple verifies ours"; tail -4 "$T/log"; fi
 		rm -rf "$T/m"; mkdir "$T/m"
 		if $A attach -nobrowse -readonly -noverify -mountpoint "$T/m" "$T/o-$f.dmg" >"$T/log" 2>&1; then
 			if sums "$T/m" | diff "$T/want" - >"$T/d" 2>&1 && [ "$(readlink "$T/m/link")" = numbers.txt ]; then res 0 "B $f: Apple attaches ours, files and symlink equal"
@@ -34,6 +34,11 @@ for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 		else res 1 "B $f: Apple attaches ours"; head -3 "$T/log"; fi
 	else res 1 "B $f: ours writes it"; head -3 "$T/log"; fi
 done
+if [ -n "$DIAG" ]; then
+	echo "--- diag: UDRO of Apple, then ours"
+	for w in "$T/a-UDRO.dmg" "$T/o-UDRO.dmg"; do echo "== $w"; ls -l "$w"; tail -c 512 "$w" | xxd | head -40; $A imageinfo "$w" 2>&1 | head -50; done
+	echo "--- Apple's attach -verbose of ours"; $A attach -verbose -nobrowse -readonly -noverify -mountpoint "$T/m" "$T/o-UDRO.dmg" 2>&1 | tail -15
+fi
 # the output of attach, the same image: Apple's -plist keys against ours (our device is a record, see hdiutil.sh)
 rm -rf "$T/m1" "$T/m2"; mkdir "$T/m1" "$T/m2"
 $A attach -plist -nobrowse -readonly -mountpoint "$T/m1" "$T/a-UDZO.dmg" 2>/dev/null | grep -o '<key>[^<]*</key>' | sort -u > "$T/k-apple"

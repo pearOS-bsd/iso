@@ -10,5 +10,9 @@ pear_dlopen(const char *name, int mode)
 	if (name != NULL && strncmp(name, "libbz2.", 7) == 0)
 		name = "/usr/lib/libbz2.so.4";
 #endif
+#ifdef __APPLE__
+	if (name != NULL && strncmp(name, "libbz2.", 7) == 0)
+		name = "/usr/lib/libbz2.dylib";
+#endif
 	return (dlopen(name, mode));
 }
