@@ -4,6 +4,7 @@
 #include "bom.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -15,9 +16,99 @@
 #include <unistd.h>
 #include <vector>
 
+// Binary property list (bplist00), what the Mac's installer writes for a receipt: the top dictionary's strings, integers and dates as text (dates as XML does).
+static uint64_t be(const unsigned char* p, size_t n)
+{
+    uint64_t v = 0;
+    while (n--)
+        v = v << 8 | *p++;
+    return v;
+}
+
+static std::map<std::string, std::string> binaryPlist(const std::string& d)
+{
+    std::map<std::string, std::string> out;
+    if (d.size() < 40)
+        return out;
+    const unsigned char* b = reinterpret_cast<const unsigned char*>(d.data());
+    const unsigned char* t = b + d.size() - 32;
+    const size_t offsetSize = t[6], refSize = t[7];
+    const uint64_t count = be(t + 8, 8), top = be(t + 16, 8), table = be(t + 24, 8);
+    if (!offsetSize || !refSize || offsetSize > 8 || refSize > 8 || count > d.size() || table + count * offsetSize > d.size() - 32 || top >= count)
+        return out;
+    auto at = [&](uint64_t n) { return be(b + table + n * offsetSize, offsetSize); };
+    auto text = [&](uint64_t n) -> std::string {
+        const uint64_t o = at(n);
+        if (o >= d.size())
+            return "";
+        const unsigned char m = b[o];
+        const unsigned type = m >> 4;
+        uint64_t len = m & 15, start = o + 1;
+        if (type != 0 && len == 15 && start < d.size()) {
+            const size_t w = size_t(1) << (b[start] & 15);
+            len = start + 1 + w <= d.size() ? be(b + start + 1, w) : 0;
+            start += 1 + w;
+        }
+        if (type == 5 && start + len <= d.size())
+            return d.substr(start, len);
+        if (type == 6 && start + len * 2 <= d.size()) {
+            std::string u;
+            for (uint64_t i = 0; i < len; i++) {
+                const uint32_t c = static_cast<uint32_t>(be(b + start + i * 2, 2));
+                if (c < 0x80)
+                    u += static_cast<char>(c);
+                else if (c < 0x800)
+                    u += static_cast<char>(0xC0 | c >> 6), u += static_cast<char>(0x80 | (c & 63));
+                else
+                    u += static_cast<char>(0xE0 | c >> 12), u += static_cast<char>(0x80 | ((c >> 6) & 63)), u += static_cast<char>(0x80 | (c & 63));
+            }
+            return u;
+        }
+        if (type == 1 && start <= d.size())
+            return std::to_string(static_cast<long long>(be(b + o + 1, size_t(1) << (m & 15))));
+        if (type == 3 && o + 9 <= d.size()) {          // seconds since 2001-01-01, a big-endian double
+            uint64_t bits = be(b + o + 1, 8);
+            double seconds;
+            memcpy(&seconds, &bits, 8);
+            const time_t when = static_cast<time_t>(seconds) + 978307200;
+            char date[32];
+            strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", gmtime(&when));
+            return date;
+        }
+        return "";
+    };
+    const uint64_t o = at(top);
+    if (o >= d.size() || (b[o] >> 4) != 0xD)
+        return out;
+    uint64_t n = b[o] & 15, start = o + 1;
+    if (n == 15 && start < d.size()) {
+        const size_t w = size_t(1) << (b[start] & 15);
+        n = be(b + start + 1, w);
+        start += 1 + w;
+    }
+    if (start + n * 2 * refSize > d.size())
+        return out;
+    for (uint64_t i = 0; i < n; i++)
+        out[text(be(b + start + i * refSize, refSize))] = text(be(b + start + (n + i) * refSize, refSize));
+    return out;
+}
+
 static std::map<std::string, std::string> plist(const std::string& path)
 {
     std::map<std::string, std::string> out;
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+        char head[8] = {};
+        const size_t got = fread(head, 1, 8, f);
+        if (got == 8 && !memcmp(head, "bplist00", 8)) {
+            std::string all(head, 8);
+            char buf[4096];
+            for (size_t k; (k = fread(buf, 1, sizeof buf, f)) > 0;)
+                all.append(buf, k);
+            fclose(f);
+            return binaryPlist(all);
+        }
+        fclose(f);
+    }
     xmlDoc* doc = xmlReadFile(path.c_str(), nullptr, XML_PARSE_NONET | XML_PARSE_NOENT);
     if (!doc)
         return out;
@@ -138,7 +229,7 @@ int main(int argc, char** argv)
             return 1;
         }
         for (const bom::Entry& e : entries) {
-            if (e.path == "." || (onlyFiles && e.isDirectory()) || (onlyDirs && !e.isDirectory()))
+            if (e.path == "." || (onlyFiles && !e.isFile()) || (onlyDirs && !e.isDirectory()))
                 continue;
             printf("%s\n", e.path.c_str() + 2);
         }

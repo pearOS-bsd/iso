@@ -49,3 +49,11 @@ mkdir -p "$T/b/d" "$T/b/e"; echo hello > "$T/b/d/f"; ln -s d/f "$T/b/l"; i=0; wh
 echo "ok mkbom and lsbom (705 paths, checksum = cksum)"
 "$B/lsbom" -l "$T/b.bom" | grep -q "^./l	120[0-7][0-7][0-7]	[0-9]*/[0-9]*	3	$(printf d/f | cksum | cut -d' ' -f1)	d/f$"
 echo "ok a link lists its target"
+# a receipt in the Mac's binary property list
+python3 - "$T/v" <<'P'
+import plistlib, datetime, sys
+plistlib.dump({'InstallDate': datetime.datetime(2026, 12, 15, 10, 58, 10), 'InstallPrefixPath': '/', 'InstallProcessName': 'installer', 'PackageFileName': 'x.pkg',
+    'PackageIdentifier': 'org.example.binary', 'PackageVersion': '3.4'}, open(sys.argv[1] + '/var/db/receipts/org.example.binary.plist', 'wb'), fmt=plistlib.FMT_BINARY)
+P
+"$B/pkgutil" --volume "$T/v" --pkg-info org.example.binary | tr '\n' ' ' | grep -q "^package-id: org.example.binary version: 3.4 volume: $T/v location: / install-time: 1797332290 $"
+echo "ok pkgutil reads a binary property list receipt"
