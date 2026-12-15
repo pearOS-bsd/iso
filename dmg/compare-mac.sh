@@ -35,38 +35,41 @@ for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 	else res 1 "B $f: ours writes it"; head -3 "$T/log"; fi
 done
 if [ -n "$DIAG" ]; then
-	echo "--- diag: blkx headers and plst; Apple's image without plst; ours with Apple's plst"
-	python3 - "$T/a-UDRO.dmg" "$T/o-UDRO.dmg" "$T" <<'PY'
+	echo "--- diag: Apple's UDRO with -layout NONE against ours; mish fields patched in ours"
+	$A create -quiet -fs HFS+ -layout NONE -srcfolder "$T/src" -volname "Cmp N" -format UDRO "$T/n-UDRO" 2>&1 | head -3
+	python3 - "$T/n-UDRO.dmg" "$T/o-UDRO.dmg" "$T" <<'PY'
 import struct, sys, re, base64
-a, o, t = sys.argv[1:4]
+n, o, t = sys.argv[1:4]
 def parse(path):
     d = open(path, 'rb').read(); k = d[-512:]
     off, ln = struct.unpack('>QQ', k[216:232])
-    x = d[off:off + ln].decode('latin1')
-    return d, off, ln, x
-def datas(x):
-    return [base64.b64decode(re.sub(r'\s', '', m)) for m in re.findall(r'<data>([^<]*)</data>', x)]
-def write(name, d, off, x):
-    k = bytearray(d[-512:]); body = d[:off] + x.encode('latin1')
-    k[216:232] = struct.pack('>QQ', off, len(x))
-    open(t + '/v-' + name + '.dmg', 'wb').write(body + bytes(k))
-da, offa, lna, xa = parse(a); do, offo, lno, xo = parse(o)
-for nm, xx in (('apple', xa), ('ours', xo)):
-    ds = datas(xx)
-    print(nm, 'blkx count', len(ds))
-    for b in ds[:5]:
-        print(' ', len(b), b[:204].hex() if len(b) > 100 else b.hex())
-print('apple plst', datas(xa)[-1].hex())
-print('apple koly', da[-512:][:128].hex()); print('ours koly', do[-512:][:128].hex())
-# Apple's without plst
-x1 = re.sub(r'\s*<key>plst</key>\s*<array>.*?</array>', '', xa, flags=re.S)
-write('apple-noplst', da, offa, x1)
-# ours with Apple's plst
-plst = xa[xa.index('<key>plst</key>'):xa.index('</array>', xa.index('<key>plst</key>')) + 8]
-x2 = xo.replace('\t\t</array>\n\t</dict>', '\t\t</array>\n\t\t' + plst + '\n\t</dict>', 1)
-write('ours-plst', do, offo, x2)
+    return d, off, ln, d[off:off + ln].decode('latin1')
+def blkx(x):
+    return [base64.b64decode(re.sub(r'\s', '', m)) for m in re.findall(r'<key>Data</key>\s*<data>([^<]*)</data>', x)]
+for nm, path in (('apple NONE', n), ('ours', o)):
+    d, off, ln, x = parse(path)
+    print(nm, 'size', len(d), 'xml', off, ln, 'koly', d[-512:][:96].hex())
+    print(' names', re.findall(r'<key>Name</key>\s*<string>([^<]*)</string>', x), 'keys', sorted(set(re.findall(r'<key>([^<]*)</key>', x))))
+    for b in blkx(x):
+        print(' mish', len(b), b[:204].hex()[:140] + '...', 'cks', b[72:84].hex())
+        cnt = struct.unpack('>I', b[200:204])[0]
+        for c in range(min(cnt, 6)):
+            print('   chunk', b[204 + 40 * c:244 + 40 * c].hex())
+do, offo, lno, xo = parse(o)
+def patched(name, fn):
+    d = bytearray(do); x = xo
+    m = re.search(r'(<key>Data</key>\s*<data>)([^<]*)(</data>)', x)
+    b = bytearray(base64.b64decode(re.sub(r'\s', '', m.group(2)))); fn(b)
+    enc = base64.b64encode(bytes(b)).decode()
+    x2 = x[:m.start(2)] + enc + x[m.end(2):]
+    k = bytearray(d[-512:]); body = bytes(d[:offo]) + x2.encode('latin1')
+    k[216:232] = struct.pack('>QQ', offo, len(x2)); open(t + '/v-' + name + '.dmg', 'wb').write(body + bytes(k))
+patched('desc1', lambda b: b.__setitem__(slice(36, 40), struct.pack('>I', 1)))
+patched('buf0', lambda b: b.__setitem__(slice(32, 36), struct.pack('>I', 0)))
+patched('desc1buf0', lambda b: (b.__setitem__(slice(36, 40), struct.pack('>I', 1)), b.__setitem__(slice(32, 36), struct.pack('>I', 0))))
 PY
-	for v in apple-noplst ours-plst; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
+	for v in desc1 buf0 desc1buf0; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
+	echo "== Apple NONE"; $A imageinfo "$T/n-UDRO.dmg" 2>&1 | head -3
 fi
 # the output of attach, the same image: Apple's -plist keys against ours (our device is a record, see hdiutil.sh)
 rm -rf "$T/m1" "$T/m2"; mkdir "$T/m1" "$T/m2"
