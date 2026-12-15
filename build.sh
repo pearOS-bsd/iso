@@ -169,6 +169,7 @@ tar -C / -cf - $PDFLIBS $(cd / && ls -d usr/local/sbin/mdnsd usr/local/lib/libdn
 mkdir -p "$ROOT/usr/sbin"; ln -sf /usr/local/sbin/lsof "$ROOT/usr/sbin/lsof"       # where the Mac's applications look for it
 [ -x /usr/local/bin/hdiutil ] && mkdir -p "$ROOT/usr/bin" && ln -sf /usr/local/bin/hdiutil "$ROOT/usr/bin/hdiutil"       # the Mac's path
 [ -x "$WORK/pkg/installer" ] && install -d "$ROOT/usr/local/sbin" && install -m 755 "$WORK/pkg/installer" "$ROOT/usr/local/sbin/installer" && ln -sf /usr/local/sbin/installer "$ROOT/usr/sbin/installer"
+[ -x "$WORK/pkg/pkgutil" ] && install -m 755 "$WORK/pkg/pkgutil" "$ROOT/usr/local/sbin/pkgutil" && ln -sf /usr/local/sbin/pkgutil "$ROOT/usr/sbin/pkgutil" && install -d "$ROOT/usr/bin" && install -m 755 "$WORK/pkg/lsbom" "$WORK/pkg/mkbom" "$ROOT/usr/bin/"	# the Mac's paths of pkgutil, lsbom, mkbom
 # guest tools of VMware and VirtualBox (before the library scan, which then follows their dependencies)
 sh "$HERE/tools/guesttools.sh" "$ROOT" || echo "NOTE: guest tools failed"
 # Wi-Fi / Bluetooth firmware, usbmuxd + libimobiledevice (iPhone tethering)
