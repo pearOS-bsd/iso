@@ -52,6 +52,8 @@ int main(int argc, char** argv)
                 printf("%s\n", e.path.c_str());
             } else if (e.isDirectory()) {
                 printf("%s\t%o\t%u/%u\n", e.path.c_str(), e.mode, e.uid, e.gid);
+            } else if (e.isLink()) {
+                printf("%s\t%o\t%u/%u\t%u\t%u\t%s\n", e.path.c_str(), e.mode, e.uid, e.gid, e.size, e.checksum, e.link.c_str());
             } else {
                 printf("%s\t%o\t%u/%u\t%u\t%u\n", e.path.c_str(), e.mode, e.uid, e.gid, e.size, e.checksum);
             }

@@ -10,18 +10,15 @@
 
 int main(int argc, char** argv)
 {
-    bool root = false;
     std::vector<std::string> names;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-u"))
-            root = true;
-        else if (!strcmp(argv[i], "-i") || !strcmp(argv[i], "-s"))
+        if (!strcmp(argv[i], "-s") || !strcmp(argv[i], "-h"))   // sort, follow-links hints of the Mac's: ours always sorts
             continue;
         else
             names.push_back(argv[i]);
     }
     if (names.size() != 2) {
-        fprintf(stderr, "usage: mkbom [-u] [-s] source_directory bom_file\n");
+        fprintf(stderr, "usage: mkbom [-h] [-s] directory bom\n");
         return 1;
     }
     std::vector<bom::Entry> entries;
@@ -29,10 +26,6 @@ int main(int argc, char** argv)
     if (!bom::scan(names[0], entries, error)) {
         fprintf(stderr, "mkbom: %s\n", error.c_str());
         return 1;
-    }
-    if (root) {
-        for (bom::Entry& e : entries)
-            e.uid = e.gid = 0;
     }
     if (!bom::write(names[1], entries, error)) {
         fprintf(stderr, "mkbom: %s\n", error.c_str());

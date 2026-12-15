@@ -9,12 +9,12 @@ check() { # name, apple-output-file, our-output-file
 	if diff "$2" "$3" > "$T/diff"; then echo "same: $1"; else echo "DIFFERENT: $1"; head -20 "$T/diff"; fail=1; fi
 }
 # 1. our lsbom reads the bom of Apple's mkbom, as Apple's lsbom does
-/usr/bin/mkbom -u "$T/t" "$T/apple.bom"
+/usr/bin/mkbom "$T/t" "$T/apple.bom"
 /usr/bin/lsbom "$T/apple.bom" | sort > "$T/a1"; "$B/lsbom" "$T/apple.bom" | sort > "$T/o1"; check "lsbom of Apple's bom" "$T/a1" "$T/o1"
 /usr/bin/lsbom -s "$T/apple.bom" > "$T/a1"; "$B/lsbom" -s "$T/apple.bom" > "$T/o1"; check "lsbom -s of Apple's bom (order too)" "$T/a1" "$T/o1"
 for o in -f -d -l; do /usr/bin/lsbom $o "$T/apple.bom" | sort > "$T/a1"; "$B/lsbom" $o "$T/apple.bom" | sort > "$T/o1"; check "lsbom $o" "$T/a1" "$T/o1"; done
 # 2. Apple's lsbom reads the bom of our mkbom
-"$B/mkbom" -u "$T/t" "$T/our.bom"
+"$B/mkbom" "$T/t" "$T/our.bom"
 /usr/bin/lsbom "$T/our.bom" | sort > "$T/a2"; /usr/bin/lsbom "$T/apple.bom" | sort > "$T/a1"; check "Apple's lsbom: our bom against Apple's bom" "$T/a1" "$T/a2"
 /usr/bin/lsbom -s "$T/our.bom" | sort > "$T/a2"; /usr/bin/lsbom -s "$T/apple.bom" | sort > "$T/a1"; check "Apple's lsbom -s: our bom against Apple's bom" "$T/a1" "$T/a2"
 # 3. a package made by Apple's pkgbuild: Apple's pkgutil and ours read the same bom
