@@ -15,3 +15,5 @@ jobs:
         run: sh test/sound-pick.sh
       - name: The links to the files of the cache disk
         run: sh test/macdeps-links.sh
+      - name: A slow or failing GL window server still leaves a picture on the screen
+        run: sh test/ws-start-test.sh

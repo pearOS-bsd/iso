@@ -47,23 +47,39 @@ macdesktop_start()
 	# glass path: the window server paints the source of a glass's CAPortalLayer (the contents of NSGlassEffectView: the Finder's floating sidebar) after the tree when /tmp/ca-defer exists (WindowServer ca_scene.c);
 	# /tmp is a memory file system, so it is made at every boot, before the window server starts.  macdesktop_ca_defer="NO" in rc.conf leaves it out.
 	[ "${macdesktop_ca_defer:-YES}" = YES ] && touch /tmp/ca-defer
-	gpu_ok=0
+	# A first start from a cold disk can take much longer than usual (ISO 30: more than 10 s, the server was killed while it was starting): wait up to a minute for its socket while it runs.  And the console
+	# framebuffer is not on the screen any more once a server has taken the display through DRM (virtio: the login window was drawn, the boot logo stayed): the second try is the software compositor on the
+	# same DRM device, wsd-fb only when that fails too (or there is no DRM device).
+	ws_up()
+	{
+		i=0; while [ $i -lt 240 ] && [ ! -S $WS_SOCKET ]; do
+			sleep 0.25; i=$((i+1))
+			[ $i -gt 8 ] && ! pgrep -f "WindowServer -b kms" >/dev/null 2>&1 && break      # it ended
+		done
+		[ -S $WS_SOCKET ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1
+	}
+	ws_drop() { pkill -f "WindowServer -b kms" 2>/dev/null; i=0; while [ $i -lt 20 ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1; do sleep 0.25; i=$((i+1)); done; pkill -KILL -f "WindowServer -b kms" 2>/dev/null; rm -f $WS_SOCKET; }
+	gpu_ok=0; kms_ok=0
 	case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
 		if [ -e /dev/dri/card0 ] && [ -x /usr/local/sbin/WindowServer ] && [ ! -e /var/run/wsbsd/nokms ]; then
 			mkdir -p /var/tmp/mesa_shader_cache; env HOME=/root MESA_SHADER_CACHE_DIR=/var/tmp/mesa_shader_cache EGL_LOG_LEVEL=info daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WS -b kms -c /dev/dri/card0 -r gl -t $FPSOPT
-			i=0; while [ $i -lt 40 ] && [ ! -S $WS_SOCKET ]; do sleep 0.25; i=$((i+1)); done
-			if [ -S $WS_SOCKET ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1; then gpu_ok=1; echo "macdesktop: KMS + GL display" > /dev/console 2>/dev/null
-			else pkill -f "WindowServer -b kms" 2>/dev/null; sleep 1; rm -f $WS_SOCKET; fi
+			if ws_up; then gpu_ok=1; kms_ok=1; echo "macdesktop: KMS + GL display" > /dev/console 2>/dev/null
+			else
+				echo "WindowServer: the OpenGL server did not come up, trying the software compositor on /dev/dri/card0" >> /var/log/WindowServer.log
+				ws_drop
+				env HOME=/root daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WS -b kms -c /dev/dri/card0 -t $FPSOPT
+				if ws_up; then kms_ok=1; else ws_drop; fi
+			fi
 		fi ;;
 	esac
-	if [ $gpu_ok = 0 ]; then
+	if [ $kms_ok = 0 ]; then
 		FB=/usr/local/sbin/wsd-fb; [ -x $FB ] || FB=$WS
 		daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $FB -b kms -c /dev/ttyv0 -t $FPSOPT
 	fi
 	# what the window server ended up with, appended to the GPU report (/var/log/wsbsd_gpu.log; also on the serial port with the desktop report): backend, driver, GPU or CPU compositing
 	( sleep 6; L=/var/log/wsbsd_gpu.log; W=/var/log/WindowServer.log
 	  { echo "-- window server"
-	    if [ $gpu_ok = 1 ]; then echo "display: KMS on /dev/dri/card0 (driver: $(kldstat 2>/dev/null | grep -o -E 'i915kms|radeonkms|amdgpu' | sort -u | tr '\n' ' '))"
+	    if [ $kms_ok = 1 ]; then echo "display: KMS on /dev/dri/card0 (driver: $(kldstat 2>/dev/null | grep -o -E 'i915kms|radeonkms|amdgpu' | sort -u | tr '\n' ' '))"
 	    else echo "display: console framebuffer (EFI GOP / vt), no DRM display"; fi
 	    grep -E '^WindowServer: (framebuffer|[0-9]+x[0-9]+,|GL compositor|GL init|built without GL|DRM|KMS)' $W 2>/dev/null | head -12
 	    if grep -q 'WindowServer: GL compositor: ' $W 2>/dev/null && ! grep -q 'falling back to software' $W 2>/dev/null; then echo "acceleration: GPU (OpenGL ES compositor)"
