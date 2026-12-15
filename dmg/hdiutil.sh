@@ -56,7 +56,7 @@ attach|mount)
 	esac
 	{ echo "image=$image"; echo "mountpoint=$mp"; echo "kind=$kind"; echo "md=$md"; echo "name=$name"; } > "$STATE/$dev"
 	if [ $plist = 1 ]; then
-		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>system-entities</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>content-hint</key>\n\t\t\t<string>%s</string>\n\t\t\t<key>dev-entry</key>\n\t\t\t<string>/dev/%ss1</string>\n\t\t\t<key>mount-point</key>\n\t\t\t<string>%s</string>\n\t\t\t<key>volume-kind</key>\n\t\t\t<string>hfs</string>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n' "$fstype" "$dev" "$mp"
+		printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>system-entities</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>content-hint</key>\n\t\t\t<string>%s</string>\n\t\t\t<key>dev-entry</key>\n\t\t\t<string>/dev/%ss1</string>\n\t\t\t<key>mount-point</key>\n\t\t\t<string>%s</string>\n\t\t\t<key>potentially-mountable</key>\n\t\t\t<true/>\n\t\t\t<key>unmapped-content-hint</key>\n\t\t\t<string>%s</string>\n\t\t\t<key>volume-kind</key>\n\t\t\t<string>hfs</string>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n' "$fstype" "$dev" "$mp" "$fstype"
 	elif [ $quiet = 0 ]; then
 		printf '/dev/%ss1\t%s\t%s\n' "$dev" "$fstype" "$mp"
 	fi
