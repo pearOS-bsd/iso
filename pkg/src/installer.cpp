@@ -59,9 +59,7 @@ static bool receipt(const package::Package& package, const package::Component& c
     const std::string folder = root + "/var/db/receipts";
     std::error_code code;
     std::filesystem::create_directories(folder, code);
-    char date[32];
     const time_t now = time(nullptr);
-    strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
     std::string prefix = component.location;
     while (!prefix.empty() && prefix.front() == '/')
         prefix.erase(0, 1);
@@ -70,22 +68,59 @@ static bool receipt(const package::Package& package, const package::Component& c
     if (prefix.empty())
         prefix = "/";
     const std::string path = folder + "/" + identifier + ".plist";
-    FILE* out = fopen(path.c_str(), "w");
+    // A binary property list (bplist00), as the Mac's installer writes the receipt: one dictionary of five strings and the date.
+    const std::vector<std::pair<std::string, std::string>> items = {
+        { "InstallPrefixPath", prefix }, { "InstallProcessName", "installer" },
+        { "PackageFileName", std::filesystem::path(package.path).filename().string() },
+        { "PackageIdentifier", identifier }, { "PackageVersion", component.version } };
+    const size_t n = items.size() + 1;
+    std::string blob = "bplist00";
+    std::vector<size_t> offsets;
+    auto text = [&](const std::string& v) {
+        offsets.push_back(blob.size());
+        bool ascii = true;
+        for (unsigned char c : v) if (c >= 0x80) ascii = false;
+        std::string units;
+        size_t count = v.size();
+        if (!ascii) { // UTF-16BE
+            count = 0;
+            for (size_t i = 0; i < v.size();) {
+                unsigned char c = v[i]; uint32_t cp; int len = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+                cp = len == 1 ? c : c & (0xFF >> (len + 1));
+                for (int k = 1; k < len && i + k < v.size(); k++) cp = cp << 6 | (v[i + k] & 0x3F);
+                i += len;
+                auto put = [&](uint32_t u) { units += char(u >> 8); units += char(u & 0xFF); count++; };
+                if (cp >= 0x10000) { cp -= 0x10000; put(0xD800 + (cp >> 10)); put(0xDC00 + (cp & 0x3FF)); } else put(cp);
+            }
+        }
+        blob += char((ascii ? 0x50 : 0x60) | (count < 15 ? count : 15));
+        if (count >= 15) { blob += char(0x11); blob += char(count >> 8); blob += char(count & 0xFF); }  // two-byte integer length
+        blob += ascii ? v : units;
+    };
+    offsets.push_back(blob.size()); // object 0: the dictionary, then the keys (1..n), the values (n+1..2n); the date is the last value
+    blob += char(0xD0 | n);
+    for (size_t i = 0; i < n; i++) blob += char(1 + i);
+    for (size_t i = 0; i < n; i++) blob += char(1 + n + i);
+    for (const auto& it : items) text(it.first);
+    text("InstallDate");
+    for (const auto& it : items) text(it.second);
+    offsets.push_back(blob.size()); // the date: seconds since 2001-01-01 as a big-endian double
+    blob += char(0x33);
+    const double seconds = double(now) - 978307200.0;
+    uint64_t bits; memcpy(&bits, &seconds, 8);
+    for (int i = 7; i >= 0; i--) blob += char(bits >> (i * 8));
+    const size_t total = offsets.size();
+    const size_t table = blob.size();
+    for (size_t o : offsets) { blob += char(o >> 8); blob += char(o & 0xFF); }
+    blob += std::string(6, '\0');
+    blob += char(2); blob += char(1);
+    for (uint64_t v : { uint64_t(total), uint64_t(0), uint64_t(table) }) for (int i = 7; i >= 0; i--) blob += char(v >> (i * 8));
+    FILE* out = fopen(path.c_str(), "wb");
     if (!out) {
         error = path + ": " + strerror(errno);
         return false;
     }
-    fprintf(out,
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-        "<plist version=\"1.0\">\n<dict>\n"
-        "\t<key>InstallDate</key>\n\t<date>%s</date>\n"
-        "\t<key>InstallPrefixPath</key>\n\t<string>%s</string>\n"
-        "\t<key>InstallProcessName</key>\n\t<string>installer</string>\n"
-        "\t<key>PackageFileName</key>\n\t<string>%s</string>\n"
-        "\t<key>PackageIdentifier</key>\n\t<string>%s</string>\n"
-        "\t<key>PackageVersion</key>\n\t<string>%s</string>\n"
-        "</dict>\n</plist>\n",
-        date, xml(prefix).c_str(), xml(std::filesystem::path(package.path).filename().string()).c_str(), xml(identifier).c_str(), xml(component.version).c_str());
+    fwrite(blob.data(), 1, blob.size(), out);
     return fclose(out) == 0;
 }
 

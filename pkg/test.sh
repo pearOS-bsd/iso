@@ -13,7 +13,8 @@ grep -q "installer: The install was successful." "$T/out"
 [ "$(cat "$T/v/usr/local/bin/tool")" = "tool 2" ] && [ "$(cat "$T/v/usr/local/etc/conf")" = x=1 ] && [ "$(mode "$T/v/usr/local/etc/conf")" = -rw------- ]
 [ "$(mode "$T/v/usr/local/etc")" = drwx------ ] && [ "$(cat "$T/v/usr/local/etc/other")" = keep ]
 [ "$(cat "$T/v/pre.log")" = "pre $T/v/usr/local $T/v" ] && [ "$(cat "$T/v/post.log")" = "tool 2" ]
-grep -q "<string>usr/local</string>" "$T/v/var/db/receipts/org.example.tool.plist"
+python3 -c 'import plistlib,sys; d=plistlib.load(open(sys.argv[1],"rb")); assert d["InstallPrefixPath"]=="usr/local" and d["InstallProcessName"]=="installer" and d["InstallDate"].year>=2026' "$T/v/var/db/receipts/org.example.tool.plist"
+head -c 8 "$T/v/var/db/receipts/org.example.tool.plist" | grep -q bplist00
 python3 -c 'import plistlib,sys; d=plistlib.load(open(sys.argv[1],"rb")); assert d["PackageIdentifier"]=="org.example.app" and d["PackageVersion"]=="1.2" and d["InstallPrefixPath"]=="/" and d["PackageFileName"]=="good.pkg"' "$T/v/var/db/receipts/org.example.app.plist"
 echo "ok install (two components, pbzx and gzip payloads, scripts, receipts, existing folders kept)"
 # again over itself
