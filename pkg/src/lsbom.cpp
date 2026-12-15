@@ -77,8 +77,9 @@ int main(int argc, char** argv)
                     switch (params[k]) {
                     case 'f': line += e.path; break;
                     case 'F': line += "\"" + e.path + "\""; break;
-                    case 'm': {
-                        char s[11] = "----------";
+                    case 'm': snprintf(buf, sizeof buf, "%o", e.mode); line += buf; break;
+                    case 'M': {
+                        char s[12] = "---------- ";
                         s[0] = e.isDirectory() ? 'd' : e.isLink() ? 'l' : '-';
                         const char* rwx = "rwxrwxrwx";
                         for (int b = 0; b < 9; b++)
@@ -90,24 +91,26 @@ int main(int argc, char** argv)
                         line += s;
                         break;
                     }
-                    case 'M': snprintf(buf, sizeof buf, "%o", e.mode); line += buf; break;
-                    case 'u': { const passwd* pw = getpwuid(e.uid); snprintf(buf, sizeof buf, "%u", e.uid); line += pw ? pw->pw_name : buf; break; }
-                    case 'g': { const group* gr = getgrgid(e.gid); snprintf(buf, sizeof buf, "%u", e.gid); line += gr ? gr->gr_name : buf; break; }
-                    case 'U': snprintf(buf, sizeof buf, "%u", e.uid); line += buf; break;
-                    case 'G': snprintf(buf, sizeof buf, "%u", e.gid); line += buf; break;
-                    case 's': case 'S': snprintf(buf, sizeof buf, "%u", e.size); line += buf; break;
-                    case 'T': snprintf(buf, sizeof buf, "%u", e.mtime); line += buf; break;
-                    case 't': {
+                    case 'u': snprintf(buf, sizeof buf, "%u", e.uid); line += buf; break;
+                    case 'g': snprintf(buf, sizeof buf, "%u", e.gid); line += buf; break;
+                    case 'U': { const passwd* pw = getpwuid(e.uid); snprintf(buf, sizeof buf, "%u", e.uid); line += pw ? pw->pw_name : buf; break; }
+                    case 'G': { const group* gr = getgrgid(e.gid); snprintf(buf, sizeof buf, "%u", e.gid); line += gr ? gr->gr_name : buf; break; }
+                    // the Mac prints nothing of size, time and checksum for a folder
+                    case 's': case 'S': if (!e.isDirectory()) { snprintf(buf, sizeof buf, "%u", e.size); line += buf; } break;
+                    case 't': if (!e.isDirectory()) { snprintf(buf, sizeof buf, "%u", e.mtime); line += buf; } break;
+                    case 'T': {
+                        if (e.isDirectory())
+                            break;
                         const time_t when = e.mtime;
                         struct tm tm;
                         localtime_r(&when, &tm);
-                        strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
+                        strftime(buf, sizeof buf, "%a %b %e %H:%M:%S %Y", &tm);
                         line += buf;
                         break;
                     }
-                    case 'c': snprintf(buf, sizeof buf, "%u", e.checksum); line += buf; break;
+                    case 'c': if (!e.isDirectory()) { snprintf(buf, sizeof buf, "%u", e.checksum); line += buf; } break;
                     case 'l': line += e.link; break;
-                    case 'L': line += "\"" + e.link + "\""; break;
+                    case 'L': snprintf(buf, sizeof buf, "\t%o", e.mode); line += (e.link.empty() ? "" : "\"" + e.link + "\"") + buf; break;   // as the Mac prints it: the quoted target, a tab, the mode
                     default: break;
                     }
                 }

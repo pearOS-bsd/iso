@@ -65,5 +65,5 @@ echo "ok pkgutil reads a binary property list receipt"
 "$B/pkgutil" --volume "$T/v" --pkgs | grep -qx org.example.app
 "$B/pkgutil" --volume "$T/v" --file-info "$T/v/Applications/A.app/run" | grep -q '^pkgid: org.example.app$'
 [ "$("$B/lsbom" -p fs "$T/v/var/db/receipts/org.example.app.bom" | grep 'A.app/run')" = "$(printf './Applications/A.app/run\t')$("$B/lsbom" "$T/v/var/db/receipts/org.example.app.bom" | awk -F'\t' '$1=="./Applications/A.app/run"{print $4}')" ]
-"$B/lsbom" -p fm "$T/v/var/db/receipts/org.example.app.bom" | grep -q '^./Applications/A.app/run	-r'
+"$B/lsbom" -p fM "$T/v/var/db/receipts/org.example.app.bom" | grep -q '^./Applications/A.app/run	-r'
 echo "ok pkgutil --expand, --payload-files, --file-info, lsbom -p"
