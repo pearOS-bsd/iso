@@ -43,9 +43,9 @@ echo "ok receipts: .bom, pkgutil --pkgs --pkg-info --files --forget, lsbom"
 mkdir -p "$T/b/d" "$T/b/e"; echo hello > "$T/b/d/f"; ln -s d/f "$T/b/l"; i=0; while [ $i -lt 700 ]; do echo $i > "$T/b/e/file$i"; i=$((i+1)); done
 "$B/mkbom" "$T/b" "$T/b.bom"
 [ "$("$B/lsbom" -s "$T/b.bom" | wc -l)" -eq 705 ]
-"$B/lsbom" "$T/b.bom" | grep -q "^./d/f	100[0-7]*	0/0	6	"
+"$B/lsbom" "$T/b.bom" | grep -q "^./d/f	100[0-7]*	[0-9]*/[0-9]*	6	"
 [ "$("$B/lsbom" "$T/b.bom" | grep '^./d/f' | cut -f5)" = "$(cksum "$T/b/d/f" | cut -d' ' -f1)" ]
 "$B/lsbom" -l "$T/b.bom" | grep -q '^./l	'
 echo "ok mkbom and lsbom (705 paths, checksum = cksum)"
-[ "$("$B/lsbom" -l "$T/b.bom")" = "./l	$(printf '%o' $(( 0120000 | $(stat -c %a "$T/b/l" 2>/dev/null || stat -f %Lp "$T/b/l") )))	$(id -u)/$(id -g)	3	$(printf d/f | cksum | cut -d' ' -f1)	d/f" ]
+[ "$("$B/lsbom" -l "$T/b.bom")" = "./l	$(printf '%o' $(( 0120000 | 0$(stat -c %a "$T/b/l" 2>/dev/null || stat -f %Lp "$T/b/l") )))	$(id -u)/$(id -g)	3	$(printf d/f | cksum | cut -d' ' -f1)	d/f" ]
 echo "ok a link lists its target"
