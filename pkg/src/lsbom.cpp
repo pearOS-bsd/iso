@@ -3,6 +3,7 @@
 
 #include "bom.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -45,6 +46,16 @@ int main(int argc, char** argv)
             status = 1;
             continue;
         }
+        // the Mac's order: folder by folder, names in byte order
+        auto parts = [](const std::string& path) {
+            std::vector<std::string> v;
+            size_t start = 0;
+            for (size_t slash; (slash = path.find('/', start)) != std::string::npos; start = slash + 1)
+                v.push_back(path.substr(start, slash - start));
+            v.push_back(path.substr(start));
+            return v;
+        };
+        std::stable_sort(entries.begin(), entries.end(), [&](const bom::Entry& a, const bom::Entry& b) { return parts(a.path) < parts(b.path); });
         for (const bom::Entry& e : entries) {
             if (!((e.isDirectory() && dirs) || (e.isLink() && links) || (!e.isDirectory() && !e.isLink() && files)))
                 continue;

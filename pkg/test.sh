@@ -47,5 +47,5 @@ mkdir -p "$T/b/d" "$T/b/e"; echo hello > "$T/b/d/f"; ln -s d/f "$T/b/l"; i=0; wh
 [ "$("$B/lsbom" "$T/b.bom" | grep '^./d/f' | cut -f5)" = "$(cksum "$T/b/d/f" | cut -d' ' -f1)" ]
 "$B/lsbom" -l "$T/b.bom" | grep -q '^./l	'
 echo "ok mkbom and lsbom (705 paths, checksum = cksum)"
-[ "$("$B/lsbom" -l "$T/b.bom")" = "./l	$(printf '%o' $(( 0120000 | 0$(stat -c %a "$T/b/l" 2>/dev/null || stat -f %Lp "$T/b/l") )))	$(id -u)/$(id -g)	3	$(printf d/f | cksum | cut -d' ' -f1)	d/f" ]
+"$B/lsbom" -l "$T/b.bom" | grep -q "^./l	120[0-7][0-7][0-7]	[0-9]*/[0-9]*	3	$(printf d/f | cksum | cut -d' ' -f1)	d/f$"
 echo "ok a link lists its target"

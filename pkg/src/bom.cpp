@@ -189,6 +189,22 @@ bool write(const std::string& file, const std::vector<Entry>& given, std::string
         info1.u32(info2);
         records.push_back({store.add(info1.bytes), fileBlock});
     }
+    // The tree is searched by (parent, name) as the Mac's tools do: the leaves are in that order, not in the order of the ids.
+    {
+        std::vector<size_t> order(records.size());
+        std::vector<std::pair<uint32_t, std::string>> keys(records.size());
+        for (size_t n = 0; n < entries.size(); n++) {
+            const std::string& pa = entries[n].path;
+            const size_t slash = pa.rfind('/');
+            keys[n] = {n == 0 ? 0 : ids[pa.substr(0, slash)], n == 0 ? pa : pa.substr(slash + 1)};
+            order[n] = n;
+        }
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return keys[a] < keys[b]; });
+        std::vector<std::pair<uint32_t, uint32_t>> sorted;
+        for (size_t n : order)
+            sorted.push_back(records[n]);
+        records = sorted;
+    }
     // leaves of the Paths tree, linked forward and back; a root above them when there are several
     const size_t perLeaf = 128;
     std::vector<size_t> leafAt;
