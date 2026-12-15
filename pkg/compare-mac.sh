@@ -50,13 +50,14 @@ if sudo -n true 2>/dev/null; then
 	/usr/sbin/pkgutil --files org.pearos.check --only-files | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check --only-files | sort > "$T/o5"; check "pkgutil --files --only-files" "$T/a5" "$T/o5"
 	/usr/sbin/pkgutil --file-info /usr/local/pearcheck/d/f | grep -v install-time > "$T/a5"; "$B/pkgutil" --file-info /usr/local/pearcheck/d/f | grep -v install-time > "$T/o5"; check "pkgutil --file-info" "$T/a5" "$T/o5"
 	echo "Apple's receipt plist keys:"; plutil -p /var/db/receipts/org.pearos.check.plist; echo "ours (installed into a folder):"; plutil -p "$T/vol/var/db/receipts/org.pearos.check.plist"
+	echo "== Apple probe: installed receipt =="; /usr/sbin/pkgutil --pkg-groups org.pearos.check 2>&1 | head -3; /usr/sbin/pkgutil --export-plist org.pearos.check 2>&1 | head -40; /usr/sbin/pkgutil --pkg-info-plist org.pearos.check 2>&1 | head -20; /usr/sbin/pkgutil --groups 2>&1 | head -3
 	sudo /usr/sbin/pkgutil --forget org.pearos.check; sudo rm -rf /usr/local/pearcheck
 fi
 # 6. evidence for the open gaps (printed, not compared): what Apple's tools do, so ours can follow
 echo "== Apple probe: mkbom -i =="; printf './\n./d\n./d/f\n' > "$T/list"; /usr/bin/mkbom -i "$T/list" "$T/ilist.bom" 2>&1 | head -3; ls -l "$T/ilist.bom" 2>&1 | cut -c1-60
 printf '%s\t%s\n' . 40755 d 40755 d/f 100755 > /dev/null
-echo "== Apple probe: mkbom -i (path mode uid/gid size lines) =="; (cd "$T/t" && find . | sed 's|$|\t0\t0\t0|' ) > "$T/list2"; head -3 "$T/list2"
-/usr/bin/mkbom -i "$T/list2" "$T/ilist2.bom" 2>&1 | head -3; /usr/bin/lsbom "$T/ilist2.bom" 2>&1 | head -5
+echo "== Apple probe: mkbom -i fed with lsbom output =="; /usr/bin/lsbom "$T/apple.bom" > "$T/list2"; cat -et "$T/list2" | head -6
+/usr/bin/mkbom -i "$T/list2" "$T/ilist2.bom" 2>&1 | head -3; /usr/bin/lsbom "$T/ilist2.bom" 2>&1 | head -8; /usr/bin/lsbom "$T/ilist2.bom" | sort > "$T/a6"; /usr/bin/lsbom "$T/apple.bom" | sort > "$T/b6"; diff "$T/a6" "$T/b6" > /dev/null && echo "mkbom -i of lsbom output == original bom listing"; /usr/bin/lsbom -s "$T/ilist2.bom" | head -3
 echo "== Apple probe: pkgutil --pkg-groups =="; /usr/sbin/pkgutil --pkg-groups "$T/check.pkg" 2>&1 | head -5
 echo "== Apple probe: pkgutil --check-signature =="; /usr/sbin/pkgutil --check-signature "$T/check.pkg" 2>&1 | head -6
 echo "== Apple probe: pkgutil --export-plist =="; /usr/sbin/pkgutil --export-plist org.pearos.check 2>&1 | head -8
