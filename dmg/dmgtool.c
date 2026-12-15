@@ -98,6 +98,33 @@ static void load_udif(const uint8_t *f, uint64_t size)
 	}
 }
 
+/* A raw image (UDRW, .img): the file is the disk. The partitions come from its GPT or Apple partition map; with neither, the volume starts at 0. */
+static void raw_part(uint64_t first, uint64_t count)
+{
+	if (nparts >= 64 || count == 0 || (first + count) * 512 > img_size || (first + 3) * 512 > img_size) return;
+	const uint8_t *h = img + first * 512 + 1024; int hfs = !memcmp(h, "H+", 2) || !memcmp(h, "HX", 2);
+	parts[nparts].first = first; parts[nparts].count = count; snprintf(parts[nparts].name, sizeof parts[nparts].name, "%s", hfs ? "Apple_HFS" : "other"); nparts++;
+}
+static void load_raw(const uint8_t *f, uint64_t size)
+{
+	if (size < 4096) die("not a disk image");
+	img = (uint8_t *)f; img_size = size;                   /* read only: nothing writes to the image */
+	if (!memcmp(img + 512, "EFI PART", 8)) {
+		uint64_t lba, n, sz;
+		/* the GPT is little endian */
+		const uint8_t *g = img + 512; lba = (uint64_t)g[72] | (uint64_t)g[73] << 8 | (uint64_t)g[74] << 16 | (uint64_t)g[75] << 24 | (uint64_t)g[76] << 32 | (uint64_t)g[77] << 40; n = g[80] | g[81] << 8 | g[82] << 16 | (uint32_t)g[83] << 24; sz = g[84] | g[85] << 8 | g[86] << 16 | (uint32_t)g[87] << 24;
+		if (sz >= 128 && n <= 256 && (lba * 512 + n * sz) <= size) for (uint64_t i = 0; i < n; i++) {
+			const uint8_t *e = img + lba * 512 + i * sz; int used = 0; for (int j = 0; j < 16; j++) if (e[j]) used = 1; if (!used) continue;
+			uint64_t a = 0, b = 0; for (int j = 7; j >= 0; j--) { a = a << 8 | e[32 + j]; b = b << 8 | e[40 + j]; }
+			if (b >= a) raw_part(a, b - a + 1);
+		}
+	} else if (!memcmp(img, "ER", 2) && !memcmp(img + 512, "PM", 2)) {
+		uint32_t n = be32(img + 512 + 4); if (n > 64) n = 64;
+		for (uint32_t i = 0; i < n && (i + 2) * 512 <= size; i++) { const uint8_t *e = img + 512 + i * 512; if (memcmp(e, "PM", 2)) break; raw_part(be32(e + 8), be32(e + 12)); }
+	}
+	if (!nparts) { parts[0].first = 0; parts[0].count = size / 512; snprintf(parts[0].name, sizeof parts[0].name, "Apple_HFS"); nparts = 1; }
+}
+
 /* ---------- HFS+ ---------- */
 static const uint8_t *vol; static uint64_t vol_size; static uint32_t bsz;       /* the HFS+ volume (start of the partition) */
 typedef struct { uint32_t start, count; } ext_t;
@@ -221,7 +248,8 @@ int main(int argc, char **argv)
 	if (argc < 3) { fprintf(stderr, "usage: dmgtool info IMAGE | ls IMAGE | extract IMAGE DIR\n"); return 1; }
 	int fd = open(argv[2], O_RDONLY); if (fd < 0) { perror(argv[2]); return 1; } struct stat st; fstat(fd, &st);
 	uint8_t *f = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0); if (f == MAP_FAILED) die("mmap");
-	load_udif(f, (uint64_t)st.st_size);
+	if (st.st_size >= 512 && !memcmp(f + st.st_size - 512, "koly", 4)) load_udif(f, (uint64_t)st.st_size);
+	else load_raw(f, (uint64_t)st.st_size);
 	int hfs = -1; for (int i = 0; i < nparts; i++) if (strstr(parts[i].name, "Apple_HFS")) { hfs = i; break; }
 	if (hfs >= 0) load_hfs(img + parts[hfs].first * 512, parts[hfs].count * 512); else load_hfs(img, img_size);
 	uint32_t priv = private_dir();

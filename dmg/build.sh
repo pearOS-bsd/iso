@@ -13,7 +13,7 @@ done
 U="$H/upstream/reef-hdiutil"
 "$CC" -O2 -c "$H/bzip2-name.c" -o "$O/obj/bzip2-name.o"
 # upstream/ stays unchanged: a chunk of zeros is written as ZeroFill (0) like Apple's hdiutil does, not as Ignore (2), which Apple's verify and attach reject (found by diag-udif.py)
-sed -e 's/return Ignore;/return ZeroFill;/' -e 's/put32(koly + 488, 1);/put32(koly + 488, partitions.size() > 1 ? 1 : 2);/' "$U/udif.cpp" > "$O/obj/udif-pear.cpp"
+sed -e 's/return Ignore;/return ZeroFill;/' -e 's/lzma_alone_encoder(&stream, &options) == LZMA_OK/lzma_easy_encoder(\&stream, level > 0 ? std::min(level, 9) : 6, LZMA_CHECK_CRC64) == LZMA_OK/' -e 's/put32(koly + 488, 1);/put32(koly + 488, partitions.size() > 1 ? 1 : 2);/' "$U/udif.cpp" > "$O/obj/udif-pear.cpp"
 "$CXX" -std=c++20 -O2 -Ddlopen=pear_dlopen $INC -I"$U" -c "$O/obj/udif-pear.cpp" -o "$O/obj/udif.o"
 "$CXX" -std=c++20 -O2 $INC -o "$O/hdiutil-core" "$U/main.cpp" "$U/tree.cpp" "$U/hfs.cpp" "$U/optical.cpp" "$O/obj/udif.o" "$O/obj/bzip2-name.o" $Z $LIB -licuuc -lz -llzma -lpthread -ldl
 rm -rf "$O/obj"

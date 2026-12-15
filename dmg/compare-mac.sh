@@ -25,7 +25,8 @@ for f in UDZO UDBZ ULFO ULMO UDRO UDRW; do
 	# B: ours writes, Apple reads
 	rm -f "$T/o-$f.dmg"
 	if "$B/hdiutil" create -quiet -srcfolder "$T/src" -volname "Cmp $f" -format $f "$T/o-$f" >"$T/log" 2>&1; then
-		if $A verify "$T/o-$f.dmg" >"$T/log" 2>&1; then res 0 "B $f: Apple verifies ours"; else res 1 "B $f: Apple verifies ours"; tail -4 "$T/log"; fi
+		if [ $f = UDRW ]; then echo "skip       B $f: a read-write image has no checksum to verify (Apple says so for its own, too)"
+		elif $A verify "$T/o-$f.dmg" >"$T/log" 2>&1; then res 0 "B $f: Apple verifies ours"; else res 1 "B $f: Apple verifies ours"; tail -4 "$T/log"; fi
 		rm -rf "$T/m"; mkdir "$T/m"
 		if $A attach -nobrowse -readonly -noverify -mountpoint "$T/m" "$T/o-$f.dmg" >"$T/log" 2>&1; then
 			if sums "$T/m" | diff "$T/want" - >"$T/d" 2>&1 && [ "$(readlink "$T/m/link")" = numbers.txt ]; then res 0 "B $f: Apple attaches ours, files and symlink equal"
