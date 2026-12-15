@@ -267,6 +267,17 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 			install -m 555 "$R/tools/csrutil" "$ROOT/usr/bin/csrutil"
 			install -m 555 "$R/tools/mkrootless" "$ROOT/usr/libexec/mkrootless"
 			install -m 444 "$R/rootless.conf" "$ROOT/System/Library/Sandbox/rootless.conf"
+			install -m 555 "$HERE/overlay/etc-rc.d-mkrootless" "$ROOT/etc/rc.d/mkrootless"    # the inheritance daemon (starts only when the policy is loaded)
+			# the entitlements of the programs that need them (an attribute of the protected executable; best effort: the file system of the image must have extended attributes)
+			setextattr system com.apple.rootless.entitlements com.apple.rootless.install "$ROOT/usr/libexec/mkrootless" 2>/dev/null || echo "NOTE: could not give mkrootless its install entitlement (no extended attributes on the image's file system): the first boot must do it before csrutil enable"
+			# the camera daemon (d/bsd/cameracaptured), if the d repository is checked out with it
+			if [ -f "$WORK/d/bsd/cameracaptured/main.c" ]; then
+				C="$WORK/d/bsd/cameracaptured"
+				if cc -static -O2 -std=gnu99 -o "$ROOT/usr/libexec/cameracaptured" "$C/main.c" "$C/backends.c" "$C/camcore.c" 2>/dev/null; then
+					chmod 555 "$ROOT/usr/libexec/cameracaptured"
+					setextattr system com.apple.rootless.entitlements com.apple.private.camera "$ROOT/usr/libexec/cameracaptured" 2>/dev/null || echo "NOTE: cameracaptured has no camera entitlement (no extended attributes)"
+				else echo "NOTE: cameracaptured did not build"; fi
+			fi
 			echo "System Integrity Protection built in (off: csrutil enable from the recovery system turns it on)"
 		else echo "NOTE: PEAR_SIP=1 but rootless did not build (needs PEAR_DARWINATOR_REF with rootless/ and the kernel sources: see $WORK/rootless_ko.log)"; [ -n "${PEAR_SIP_STRICT:-}" ] && exit 1; fi
 	fi
