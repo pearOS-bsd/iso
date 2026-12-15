@@ -30,4 +30,15 @@ mkdir -p "$T/vol"
 /usr/bin/lsbom -s "$T/x/Bom" | sed 's|^\./||' | sort > "$T/a4"
 /usr/bin/lsbom -s "$T/vol/var/db/receipts/org.pearos.check.bom" 2>/dev/null | sed 's|^\./||' | sort | sed 's|^|usr/local/pearcheck/|;s|/\.$||' > "$T/o4"
 echo "receipt bom as read by Apple's lsbom:"; /usr/bin/lsbom "$T/vol/var/db/receipts/org.pearos.check.bom" | head -5
+# 5. Apple's installer installs the package on this Mac (runner: passwordless sudo); Apple's pkgutil and ours read the receipt it wrote
+if sudo -n true 2>/dev/null; then
+	sudo /usr/sbin/installer -pkg "$T/check.pkg" -target / > "$T/ainst.out" 2>&1; tail -2 "$T/ainst.out"
+	/usr/sbin/pkgutil --pkgs=org.pearos.check > "$T/a5"; "$B/pkgutil" --pkgs=org.pearos.check > "$T/o5"; check "pkgutil --pkgs=REGEX" "$T/a5" "$T/o5"
+	/usr/sbin/pkgutil --pkg-info org.pearos.check | grep -v '^install-time' > "$T/a5"; "$B/pkgutil" --pkg-info org.pearos.check | grep -v '^install-time' > "$T/o5"; check "pkgutil --pkg-info" "$T/a5" "$T/o5"
+	/usr/sbin/pkgutil --files org.pearos.check | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check | sort > "$T/o5"; check "pkgutil --files" "$T/a5" "$T/o5"
+	/usr/sbin/pkgutil --files org.pearos.check --only-dirs | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check --only-dirs | sort > "$T/o5"; check "pkgutil --files --only-dirs" "$T/a5" "$T/o5"
+	/usr/sbin/pkgutil --files org.pearos.check --only-files | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check --only-files | sort > "$T/o5"; check "pkgutil --files --only-files" "$T/a5" "$T/o5"
+	echo "Apple's receipt plist keys:"; plutil -p /var/db/receipts/org.pearos.check.plist; echo "ours (installed into a folder):"; plutil -p "$T/vol/var/db/receipts/org.pearos.check.plist"
+	sudo /usr/sbin/pkgutil --forget org.pearos.check; sudo rm -rf /usr/local/pearcheck
+fi
 rm -rf "$T"; exit $fail
