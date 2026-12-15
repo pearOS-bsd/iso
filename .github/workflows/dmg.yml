@@ -1,0 +1,32 @@
+name: dmg
+on:
+  push:
+    paths: ['dmg/**', '.github/workflows/dmg.yml']
+  pull_request:
+    paths: ['dmg/**', '.github/workflows/dmg.yml']
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: sudo apt-get update -q && sudo apt-get install -y -q libicu-dev liblzma-dev libbz2-dev zlib1g-dev
+      - name: Build dmgtool and hdiutil
+        run: sh dmg/build.sh "$PWD/out"
+      - name: Every compression, written and read back
+        run: sh dmg/test.sh out
+  freebsd:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cross-platform-actions/action@v1.7.0
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '14.5'
+          shell: sh
+          run: |
+            set -e
+            sudo pkg install -y icu >/dev/null
+            sh dmg/build.sh /tmp/dmg-out
+            sh dmg/test.sh /tmp/dmg-out

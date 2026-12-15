@@ -1,9 +1,9 @@
-/* dmgtool: reads Apple disk images the way macOS mounts them, without macOS: UDIF containers (raw, zero, zlib, bzip2 chunks), the partition of type Apple_HFS (or a bare HFS+ volume), the HFS+ / HFSX
+/* dmgtool: reads Apple disk images the way macOS mounts them, without macOS: UDIF containers (raw, zero, ADC, zlib, bzip2, LZFSE and LZMA chunks: hdiutil's UDCO, UDZO, UDBZ, ULFO, ULMO), the partition of type Apple_HFS (or a bare HFS+ volume), the HFS+ / HFSX
  * file system inside (catalog and extents overflow B-trees, data forks, symbolic links, hard links), and extracts the tree. The Finder "mounts" a .dmg by extracting it under /Volumes/<volume name>.
  *   dmgtool info IMAGE            volume name, number of folders / files, total size
  *   dmgtool ls IMAGE              the tree (path, mode, size)
  *   dmgtool extract IMAGE DIR     the files of the volume into DIR (made if needed)
- * Not supported yet (reported, the file is skipped): APFS volumes, lzfse / lzma / adc chunks, decmpfs-compressed files (their content is in an attribute), encrypted images. */
+ * Not supported yet (reported, the file is skipped): APFS volumes, decmpfs-compressed files (their content is in an attribute), encrypted images. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +17,8 @@
 #include <utime.h>
 #include <zlib.h>
 #include <bzlib.h>
+#include <lzma.h>
+#include "upstream/lzfse/lzfse.h"
 
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -31,6 +33,28 @@ static size_t b64dec(const char *s, const char *e, uint8_t *out)
 	size_t n = 0; uint32_t acc = 0; int bits = 0;
 	for (; s < e; s++) { int v = b64v((unsigned char)*s); if (v < 0) continue; acc = acc << 6 | (uint32_t)v; bits += 6; if (bits >= 8) { bits -= 8; out[n++] = (uint8_t)(acc >> bits); } }
 	return n;
+}
+/* ADC, Apple Data Compression (UDCO images): a byte 1nnnnnnn is followed by n + 1 literal bytes; 01nnnnnn hhhhhhhh llllllll copies n + 4 bytes from offset hl + 1 back;
+ * 00nnnnoo llllllll copies n + 3 bytes from offset ol + 1 back.  Returns the bytes written, or 0 for data that is not sound. */
+static size_t adc_decode(uint8_t *d, size_t cap, const uint8_t *s, size_t n)
+{
+	size_t i = 0, o = 0;
+	while (i < n && o < cap) {
+		uint8_t b = s[i]; size_t len, back;
+		if (b & 0x80) { len = (size_t)(b & 0x7F) + 1; if (len > n - i - 1 || len > cap - o) return 0; memcpy(d + o, s + i + 1, len); i += len + 1; o += len; continue; }
+		if (b & 0x40) { if (n - i < 3) return 0; len = (size_t)(b & 0x3F) + 4; back = ((size_t)s[i + 1] << 8 | s[i + 2]) + 1; i += 3; }
+		else { if (n - i < 2) return 0; len = (size_t)((b & 0x3F) >> 2) + 3; back = ((size_t)(b & 3) << 8 | s[i + 1]) + 1; i += 2; }
+		if (back > o || len > cap - o) return 0;
+		for (; len; len--, o++) d[o] = d[o - back];
+	}
+	return o;
+}
+/* an LZMA chunk: an xz stream or a raw .lzma one (with its header), liblzma tells them apart */
+static int xz_decode(uint8_t *d, size_t cap, const uint8_t *s, size_t n)
+{
+	lzma_stream z = LZMA_STREAM_INIT; if (lzma_auto_decoder(&z, UINT64_MAX, 0) != LZMA_OK) return 0;
+	z.next_in = s; z.avail_in = n; z.next_out = d; z.avail_out = cap; lzma_ret r = lzma_code(&z, LZMA_FINISH); size_t left = z.avail_out; lzma_end(&z);
+	return (r == LZMA_STREAM_END || r == LZMA_OK) && left == 0;
 }
 typedef struct { uint64_t first, count; char name[160]; } part_t;
 static part_t parts[64]; static int nparts;
@@ -61,12 +85,15 @@ static void load_udif(const uint8_t *f, uint64_t size)
 		if (nparts < 64) { parts[nparts].first = first; parts[nparts].count = count; snprintf(parts[nparts].name, sizeof parts[nparts].name, "%s", blk[i].name); nparts++; }
 		for (uint32_t c = 0; c < nch && 204 + (size_t)(c + 1) * 40 <= blk[i].len + 4; c++) {
 			const uint8_t *ch = m + 204 + (size_t)c * 40; uint32_t type = be32(ch); uint64_t sec = be64(ch + 8), cnt = be64(ch + 16), off = be64(ch + 24), len = be64(ch + 32);
-			uint64_t dst = (first + sec) * 512, dlen = cnt * 512; if (dst + dlen > img_size) continue; uint64_t src = data_off + doff + off; if (type != 0 && type != 2 && type != 0xFFFFFFFFu && type != 0x7FFFFFFEu && src + len > size) die("chunk outside the file");
+			uint64_t dst = (first + sec) * 512, dlen = cnt * 512; if (dst + dlen > img_size) continue; uint64_t src = data_off + doff + off; if (type != 0 && type != 2 && type != 0xFFFFFFFFu && type != 0x7FFFFFFEu && (src > size || len > size - src)) die("chunk outside the file");
 			if (type == 0 || type == 2 || type == 0x7FFFFFFEu || type == 0xFFFFFFFFu) continue;       /* zero fill / ignore: the memory is zero already */
 			else if (type == 1) memcpy(img + dst, f + src, (size_t)(len < dlen ? len : dlen));
 			else if (type == 0x80000005u) { uLongf out = (uLongf)dlen; if (uncompress(img + dst, &out, f + src, (uLong)len) != Z_OK) die("zlib chunk"); }
 			else if (type == 0x80000006u) { unsigned int out = (unsigned int)dlen; if (BZ2_bzBuffToBuffDecompress((char *)img + dst, &out, (char *)(f + src), (unsigned int)len, 0, 0) != BZ_OK) die("bzip2 chunk"); }
-			else { fprintf(stderr, "dmgtool: chunk type 0x%x (lzfse / lzma / adc) is not supported\n", type); exit(2); }
+			else if (type == 0x80000004u) { if (adc_decode(img + dst, (size_t)dlen, f + src, (size_t)len) != dlen) die("adc chunk"); }
+			else if (type == 0x80000007u) { if (lzfse_decode_buffer(img + dst, (size_t)dlen, f + src, (size_t)len, NULL) != dlen) die("lzfse chunk"); }
+			else if (type == 0x80000008u) { if (!xz_decode(img + dst, (size_t)dlen, f + src, (size_t)len)) die("lzma chunk"); }
+			else { fprintf(stderr, "dmgtool: chunk type 0x%x is not supported\n", type); exit(2); }
 		}
 	}
 }
