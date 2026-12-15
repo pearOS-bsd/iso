@@ -68,7 +68,14 @@ patched('desc1', lambda b: b.__setitem__(slice(36, 40), struct.pack('>I', 0xffff
 patched('buf0', lambda b: b.__setitem__(slice(32, 36), struct.pack('>I', 0)))
 patched('desc1buf0', lambda b: (b.__setitem__(slice(36, 40), struct.pack('>I', 0xfffffffe)), b.__setitem__(slice(32, 36), struct.pack('>I', 0))))
 PY
-	for v in desc1 buf0 desc1buf0; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
+	python3 - "$T" <<'PY2'
+import sys
+t = sys.argv[1]
+d = bytearray(open(t + '/v-desc1buf0.dmg', 'rb').read()); n = len(d) - 512
+d[n + 56:n + 84] = bytes(28)
+open(t + '/v-allpatched.dmg', 'wb').write(d)
+PY2
+	for v in desc1 buf0 desc1buf0 allpatched; do echo "== $v"; $A imageinfo "$T/v-$v.dmg" 2>&1 | head -3; done
 	echo "== Apple NONE"; $A imageinfo "$T/n-UDRO.dmg" 2>&1 | head -3
 fi
 # the output of attach, the same image: Apple's -plist keys against ours (our device is a record, see hdiutil.sh)
