@@ -1,0 +1,15 @@
+#!/bin/sh
+# sh build.sh OUTDIR -> OUTDIR/dmgtool (reads .dmg images) and OUTDIR/hdiutil (makes, converts and verifies them, with the command line of the Mac's).  FreeBSD or Linux.
+# Needs zlib, bzip2, liblzma (in the base system of FreeBSD) and ICU (hdiutil: the names of HFS+ are stored decomposed).
+set -e
+H="$(cd "$(dirname "$0")" && pwd)"; O="${1:-$H/out}"; mkdir -p "$O/obj"
+CC="${CC:-cc}"; CXX="${CXX:-c++}"
+[ "$(uname -s)" = FreeBSD ] && { INC="-I/usr/local/include"; LIB="-L/usr/local/lib"; } || { INC=""; LIB=""; }
+Z=""
+for f in lzfse_decode lzfse_decode_base lzfse_encode lzfse_encode_base lzfse_fse lzvn_decode_base lzvn_encode_base; do
+	"$CC" -O2 -c "$H/upstream/lzfse/$f.c" -o "$O/obj/$f.o"; Z="$Z $O/obj/$f.o"
+done
+"$CC" -O2 -Wall -I"$H" $INC -o "$O/dmgtool" "$H/dmgtool.c" $Z $LIB -lz -lbz2 -llzma
+U="$H/upstream/reef-hdiutil"
+"$CXX" -std=c++20 -O2 $INC -o "$O/hdiutil" "$U/main.cpp" "$U/tree.cpp" "$U/hfs.cpp" "$U/optical.cpp" "$U/udif.cpp" $Z $LIB -licuuc -lz -llzma -lpthread -ldl
+rm -rf "$O/obj"
