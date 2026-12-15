@@ -24,6 +24,8 @@ mkdir -p "$T/root/usr/local/pearcheck" && cp -R "$T/t/." "$T/root/usr/local/pear
 	/usr/bin/lsbom "$T/x/Bom" | sort > "$T/a3"; "$B/lsbom" "$T/x/Bom" | sort > "$T/o3"; check "lsbom of the Bom of a pkgbuild package" "$T/a3" "$T/o3"
 }
 # 3b. lsbom -p, one parameter at a time and a few together
+for s in m M u g U G s S t T c L; do echo "Apple -p $s:"; /usr/bin/lsbom -p $s "$T/apple.bom" | sed -n '1,2p;3,4p;$p' | cat -A | cut -c1-80; done
+/usr/bin/lsbom -p fmug "$T/apple.bom" | sed -n '1,4p' | cat -A
 for s in f F m M u g U G s S t T c l L fm fMUGs fsc; do /usr/bin/lsbom -p $s "$T/apple.bom" > "$T/a3"; "$B/lsbom" -p $s "$T/apple.bom" > "$T/o3"; check "lsbom -p $s" "$T/a3" "$T/o3"; done
 # 3c. pkgutil --expand (same tree, same bytes), --payload-files
 rm -rf "$T/xa" "$T/xo"; /usr/sbin/pkgutil --expand "$T/check.pkg" "$T/xa" >/dev/null 2>&1; "$B/pkgutil" --expand "$T/check.pkg" "$T/xo"

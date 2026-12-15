@@ -247,8 +247,8 @@ int main(int argc, char** argv)
                 long when = 0;
                 if (strptime(get("InstallDate").c_str(), "%Y-%m-%dT%H:%M:%SZ", &tm))
                     when = static_cast<long>(timegm(&tm));
-                printf("volume: %s\npath: %s\n\npkgid: %s\npkg-version: %s\ninstall-time: %ld\nuid: %u\ngid: %u\nmode: %o\n\n", volume.c_str(), inside.c_str(), id.c_str(),
-                    get("PackageVersion").c_str(), when, e.uid, e.gid, e.mode & 07777);
+                printf("volume: %s\npath: %s\n\npkgid: %s\npkg-version: %s\ninstall-time: %ld\nuid: %u\ngid: %u\nmode: %o\n", volume.c_str(), inside.c_str(), id.c_str(),
+                    get("PackageVersion").c_str(), when, e.uid, e.gid, e.mode);
                 found = true;
             }
         }
