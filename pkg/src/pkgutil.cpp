@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "bom.h"
+#include "package.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -175,6 +176,10 @@ int main(int argc, char** argv)
             command = "pkgs", havePattern = true, pattern = a.substr(a.find('=') + 1);
         else if (a == "--packages")
             command = "pkgs";
+        else if (a == "--expand" && i + 2 < argc)
+            command = "expand", argument = argv[i + 1], pattern = argv[i + 2], i += 2;
+        else if ((a == "--payload-files" || a == "--file-info") && i + 1 < argc)
+            command = a.substr(2), argument = argv[++i];
         else if ((a == "--pkg-info" || a == "--files" || a == "--forget" || a == "--pkg-info-plist" || a == "--lsbom") && i + 1 < argc)
             command = a.substr(2), argument = argv[++i];
         else
@@ -193,6 +198,62 @@ int main(int argc, char** argv)
             if (!havePattern || regexec(&re, id.c_str(), 0, nullptr, 0) == 0)
                 printf("%s\n", id.c_str());
         }
+        return 0;
+    }
+    if (command == "expand" || command == "payload-files") {
+        std::string error;
+        if (command == "expand") {
+            if (!cutefish::reef::package::expand(argument, pattern, error)) {
+                fprintf(stderr, "pkgutil: %s\n", error.c_str());
+                return 1;
+            }
+            return 0;
+        }
+        const auto package = cutefish::reef::package::load(argument);
+        if (!package) {
+            fprintf(stderr, "pkgutil: cannot read '%s' as a package\n", argument.c_str());
+            return 1;
+        }
+        for (const auto& component : package->components) {
+            std::vector<std::string> names;
+            if (!cutefish::reef::package::payloadFiles(*package, component, names, error)) {
+                fprintf(stderr, "pkgutil: %s\n", error.c_str());
+                return 1;
+            }
+            for (const std::string& n : names)
+                printf("%s\n", n.c_str());
+        }
+        return 0;
+    }
+    if (command == "file-info") {
+        std::string path = argument;
+        if (path.size() > 1 && path.back() == '/')
+            path.pop_back();
+        std::string inside = path;
+        if (volume != "/" && path.compare(0, volume.size(), volume) == 0)
+            inside = path.substr(volume.size());
+        bool found = false;
+        for (const std::string& id : packages()) {
+            std::vector<bom::Entry> entries;
+            std::string error;
+            if (!bom::read(receipts + "/" + id + ".bom", entries, error))
+                continue;
+            for (const bom::Entry& e : entries) {
+                if (e.path == "." || e.path.compare(2, std::string::npos, inside.substr(1)) != 0)
+                    continue;
+                const auto p = plist(receipts + "/" + id + ".plist");
+                auto get = [&](const char* k) { const auto it = p.find(k); return it == p.end() ? std::string() : it->second; };
+                struct tm tm = {};
+                long when = 0;
+                if (strptime(get("InstallDate").c_str(), "%Y-%m-%dT%H:%M:%SZ", &tm))
+                    when = static_cast<long>(timegm(&tm));
+                printf("volume: %s\npath: %s\n\npkgid: %s\npkg-version: %s\ninstall-time: %ld\nuid: %u\ngid: %u\nmode: %o\n\n", volume.c_str(), inside.c_str(), id.c_str(),
+                    get("PackageVersion").c_str(), when, e.uid, e.gid, e.mode & 07777);
+                found = true;
+            }
+        }
+        if (!found)
+            printf("volume: %s\npath: %s\n\nNo receipt for '%s'.\n", volume.c_str(), inside.c_str(), inside.c_str());
         return 0;
     }
     if (command.empty() || argument.empty() || argument.find('/') != std::string::npos)

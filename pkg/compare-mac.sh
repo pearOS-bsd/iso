@@ -23,12 +23,20 @@ mkdir -p "$T/root/usr/local/pearcheck" && cp -R "$T/t/." "$T/root/usr/local/pear
 /usr/sbin/pkgutil --expand "$T/check.pkg" "$T/x" > /dev/null 2>&1 && {
 	/usr/bin/lsbom "$T/x/Bom" | sort > "$T/a3"; "$B/lsbom" "$T/x/Bom" | sort > "$T/o3"; check "lsbom of the Bom of a pkgbuild package" "$T/a3" "$T/o3"
 }
+# 3b. lsbom -p, one parameter at a time and a few together
+for s in f F m M u g U G s S t T c l L fm fMUGs fsc; do /usr/bin/lsbom -p $s "$T/apple.bom" > "$T/a3"; "$B/lsbom" -p $s "$T/apple.bom" > "$T/o3"; check "lsbom -p $s" "$T/a3" "$T/o3"; done
+# 3c. pkgutil --expand (same tree, same bytes), --payload-files
+rm -rf "$T/xa" "$T/xo"; /usr/sbin/pkgutil --expand "$T/check.pkg" "$T/xa" >/dev/null 2>&1; "$B/pkgutil" --expand "$T/check.pkg" "$T/xo"
+(cd "$T/xa" && find . | sort) > "$T/a3"; (cd "$T/xo" && find . | sort) > "$T/o3"; check "pkgutil --expand: files" "$T/a3" "$T/o3"
+diff -r "$T/xa" "$T/xo" > "$T/a3" 2>&1; echo "expand tree bytes: $(wc -l < "$T/a3") differing lines"; head -5 "$T/a3"
+/usr/sbin/pkgutil --payload-files "$T/check.pkg" > "$T/a3" 2>&1; "$B/pkgutil" --payload-files "$T/check.pkg" > "$T/o3" 2>&1; check "pkgutil --payload-files" "$T/a3" "$T/o3"
 # 4. our installer into a folder, then the files must be those Apple's pkgutil lists for the package
 mkdir -p "$T/vol"
 "$B/installer" -pkg "$T/check.pkg" -target "$T/vol" > "$T/inst.out" 2>&1; cat "$T/inst.out"
 [ "$(cat "$T/vol/usr/local/pearcheck/d/f")" = hello ] || { echo "DIFFERENT: installed file"; fail=1; }
 /usr/bin/lsbom -s "$T/x/Bom" | sed 's|^\./||' | sort > "$T/a4"
 /usr/bin/lsbom -s "$T/vol/var/db/receipts/org.pearos.check.bom" 2>/dev/null | sed 's|^\./||' | sort | sed 's|^|usr/local/pearcheck/|;s|/\.$||' > "$T/o4"
+cmp "$T/x/Bom" "$T/vol/var/db/receipts/org.pearos.check.bom" && echo "same: receipt bom is the package's own Bom" || { echo "DIFFERENT: receipt bom is not the package's Bom"; fail=1; }
 echo "receipt bom as read by Apple's lsbom:"; /usr/bin/lsbom "$T/vol/var/db/receipts/org.pearos.check.bom" | head -5
 # 5. Apple's installer installs the package on this Mac (runner: passwordless sudo); Apple's pkgutil and ours read the receipt it wrote
 if sudo -n true 2>/dev/null; then
@@ -38,6 +46,7 @@ if sudo -n true 2>/dev/null; then
 	/usr/sbin/pkgutil --files org.pearos.check | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check | sort > "$T/o5"; check "pkgutil --files" "$T/a5" "$T/o5"
 	/usr/sbin/pkgutil --files org.pearos.check --only-dirs | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check --only-dirs | sort > "$T/o5"; check "pkgutil --files --only-dirs" "$T/a5" "$T/o5"
 	/usr/sbin/pkgutil --files org.pearos.check --only-files | sort > "$T/a5"; "$B/pkgutil" --files org.pearos.check --only-files | sort > "$T/o5"; check "pkgutil --files --only-files" "$T/a5" "$T/o5"
+	/usr/sbin/pkgutil --file-info /usr/local/pearcheck/d/f | grep -v install-time > "$T/a5"; "$B/pkgutil" --file-info /usr/local/pearcheck/d/f | grep -v install-time > "$T/o5"; check "pkgutil --file-info" "$T/a5" "$T/o5"
 	echo "Apple's receipt plist keys:"; plutil -p /var/db/receipts/org.pearos.check.plist; echo "ours (installed into a folder):"; plutil -p "$T/vol/var/db/receipts/org.pearos.check.plist"
 	sudo /usr/sbin/pkgutil --forget org.pearos.check; sudo rm -rf /usr/local/pearcheck
 fi

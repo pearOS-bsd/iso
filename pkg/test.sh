@@ -57,3 +57,13 @@ plistlib.dump({'InstallDate': datetime.datetime(2026, 12, 15, 10, 58, 10), 'Inst
 P
 "$B/pkgutil" --volume "$T/v" --pkg-info org.example.binary | tr '\n' ' ' | grep -q "^package-id: org.example.binary version: 3.4 volume: $T/v location: / install-time: 1797332290 $"
 echo "ok pkgutil reads a binary property list receipt"
+# pkgutil --expand, --payload-files, --file-info; lsbom -p
+"$B/pkgutil" --expand "$T/p/good.pkg" "$T/exp"
+[ -f "$T/exp/Distribution" ] || [ -f "$T/exp/PackageInfo" ] || [ -n "$(ls "$T/exp")" ]
+! "$B/pkgutil" --expand "$T/p/good.pkg" "$T/exp" 2>/dev/null   # an existing folder is refused
+"$B/pkgutil" --payload-files "$T/p/good.pkg" | grep -q 'A.app'
+"$B/pkgutil" --volume "$T/v" --pkgs | grep -qx org.example.app
+"$B/pkgutil" --volume "$T/v" --file-info "$T/v/Applications/A.app/run" | grep -q '^pkgid: org.example.app$'
+[ "$("$B/lsbom" -p fs "$T/v/var/db/receipts/org.example.app.bom" | grep 'A.app/run')" = "$(printf './Applications/A.app/run\t')$("$B/lsbom" "$T/v/var/db/receipts/org.example.app.bom" | awk -F'\t' '$1=="./Applications/A.app/run"{print $4}')" ]
+"$B/lsbom" -p fm "$T/v/var/db/receipts/org.example.app.bom" | grep -q '^./Applications/A.app/run	-r'
+echo "ok pkgutil --expand, --payload-files, --file-info, lsbom -p"

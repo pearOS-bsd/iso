@@ -442,6 +442,11 @@ static std::optional<Component> readComponent(int fd, const Items& items, const 
     const auto scriptsItem = items.find(prefix + "Scripts"); // Modified for pearOS
     if (scriptsItem != items.end() && !scriptsItem->second.directory)
         component.scripts = scriptsItem->second.section;
+    const auto bomItem = items.find(prefix + "Bom"); // Modified for pearOS
+    if (bomItem != items.end() && !bomItem->second.directory) {
+        component.bom = bomItem->second.section;
+        component.hasBom = true;
+    }
     const auto payload = items.find(prefix + "Payload");
     if (payload != items.end() && !payload->second.directory) {
         component.payload = payload->second.section;
@@ -615,6 +620,8 @@ static bool extractPayload(Stream& stream, const std::string& location, const st
         }
         if (entry.name == "TRAILER!!!")
             break;
+        if (contents.list) // Modified for pearOS: every name of the archive, for pkgutil --payload-files
+            contents.names.push_back(entry.name);
         const uint32_t type = entry.mode & S_IFMT;
         std::string application;
         std::string inside;
@@ -897,6 +904,91 @@ bool extractScripts(const Package& package, const Component& component, const st
     if (component.scripts.length == 0)
         return true;
     return unpackInto(package, component.scripts, "/", folder, {}, error);
+}
+
+// Modified for pearOS: the package's own bill of materials (the Bom member), as the Mac's installer keeps it in the receipt.
+bool readBom(const Package& package, const Component& component, std::string& data)
+{
+    if (!component.hasBom)
+        return false;
+    const Descriptor file = {::open(package.path.c_str(), O_RDONLY | O_CLOEXEC)};
+    if (file.fd < 0)
+        return false;
+    const auto text = readSection(file.fd, component.bom);
+    if (!text || text->compare(0, 8, "BOMStore") != 0)
+        return false;
+    data = *text;
+    return true;
+}
+
+// Modified for pearOS: the names of the files of a component's payload, as the archive has them.
+bool payloadFiles(const Package& package, const Component& component, std::vector<std::string>& names, std::string& error)
+{
+    names.clear();
+    if (!component.hasPayload)
+        return true;
+    const Descriptor file = {::open(package.path.c_str(), O_RDONLY | O_CLOEXEC)};
+    if (file.fd < 0) {
+        error = std::string("Cannot open the package: ") + strerror(errno);
+        return false;
+    }
+    Contents contents;
+    contents.list = true;
+    std::set<std::string> applications;
+    uint64_t written = 0;
+    const bool done = unpack(file.fd, component.payload, "/", {}, contents, applications, written, {}, nullptr);
+    error = contents.error;
+    names = std::move(contents.names);
+    return done;
+}
+
+// Modified for pearOS: the members of the xar archive into `folder`, as pkgutil --expand does (the Payload and Scripts stay archives).
+bool expand(const std::string& path, const std::string& folder, std::string& error)
+{
+    const Descriptor file = {::open(path.c_str(), O_RDONLY | O_CLOEXEC)};
+    const std::optional<Items> items = file.fd >= 0 ? readItems(file.fd) : std::nullopt;
+    if (!items) {
+        error = "not a flat package";
+        return false;
+    }
+    if (mkdir(folder.c_str(), 0755) != 0) {
+        error = "Cannot create " + folder + ": " + strerror(errno);
+        return false;
+    }
+    for (const auto& [name, item] : *items) {
+        const std::string full = folder + "/" + name;
+        if (item.directory) {
+            if (mkdir(full.c_str(), 0755) != 0 && errno != EEXIST) {
+                error = "Cannot create " + full + ": " + strerror(errno);
+                return false;
+            }
+            continue;
+        }
+        RangeStream range(file.fd, item.section.offset, item.section.length);
+        std::unique_ptr<Stream> decoded;
+        Stream* source = &range;
+        if (item.section.encoding == "application/x-gzip") {
+            decoded = std::make_unique<InflateStream>(range);
+            source = decoded.get();
+        }
+        const int out = ::open(full.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (out < 0) {
+            error = "Cannot write " + full + ": " + strerror(errno);
+            return false;
+        }
+        char buffer[BlockSize];
+        ssize_t count;
+        bool good = true;
+        while ((count = source->read(buffer, sizeof buffer)) > 0)
+            good = good && write(out, buffer, size_t(count)) == count;
+        good = good && count == 0;
+        close(out);
+        if (!good) {
+            error = "Cannot unpack " + name;
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace cutefish::reef::package

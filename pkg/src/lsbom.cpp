@@ -7,15 +7,24 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <grp.h>
+#include <pwd.h>
+#include <ctime>
 #include <vector>
 
 int main(int argc, char** argv)
 {
     bool files = true, dirs = true, links = true, names = false, noOwner = false;
     std::vector<std::string> inputs;
+    std::string params;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
-        if (a[0] == '-' && a[1]) {
+        if (!strcmp(a, "-p") && i + 1 < argc) {
+            params = argv[++i];
+        } else if (!strncmp(a, "--arch", 6)) {
+            if (!a[6] && i + 1 < argc)
+                i++;
+        } else if (a[0] == '-' && a[1]) {
             for (const char* c = a + 1; *c; c++) {
                 switch (*c) {
                 case 'f': dirs = links = false; break;
@@ -59,7 +68,51 @@ int main(int argc, char** argv)
         for (const bom::Entry& e : entries) {
             if (!((e.isDirectory() && dirs) || (e.isLink() && links) || (!e.isDirectory() && !e.isLink() && files)))
                 continue;
-            if (names) {
+            if (!params.empty()) {
+                std::string line;
+                for (size_t k = 0; k < params.size(); k++) {
+                    if (k)
+                        line += '\t';
+                    char buf[64];
+                    switch (params[k]) {
+                    case 'f': line += e.path; break;
+                    case 'F': line += "\"" + e.path + "\""; break;
+                    case 'm': {
+                        char s[11] = "----------";
+                        s[0] = e.isDirectory() ? 'd' : e.isLink() ? 'l' : '-';
+                        const char* rwx = "rwxrwxrwx";
+                        for (int b = 0; b < 9; b++)
+                            if (e.mode & (0400 >> b))
+                                s[1 + b] = rwx[b];
+                        if (e.mode & 04000) s[3] = (e.mode & 0100) ? 's' : 'S';
+                        if (e.mode & 02000) s[6] = (e.mode & 010) ? 's' : 'S';
+                        if (e.mode & 01000) s[9] = (e.mode & 1) ? 't' : 'T';
+                        line += s;
+                        break;
+                    }
+                    case 'M': snprintf(buf, sizeof buf, "%o", e.mode); line += buf; break;
+                    case 'u': { const passwd* pw = getpwuid(e.uid); snprintf(buf, sizeof buf, "%u", e.uid); line += pw ? pw->pw_name : buf; break; }
+                    case 'g': { const group* gr = getgrgid(e.gid); snprintf(buf, sizeof buf, "%u", e.gid); line += gr ? gr->gr_name : buf; break; }
+                    case 'U': snprintf(buf, sizeof buf, "%u", e.uid); line += buf; break;
+                    case 'G': snprintf(buf, sizeof buf, "%u", e.gid); line += buf; break;
+                    case 's': case 'S': snprintf(buf, sizeof buf, "%u", e.size); line += buf; break;
+                    case 'T': snprintf(buf, sizeof buf, "%u", e.mtime); line += buf; break;
+                    case 't': {
+                        const time_t when = e.mtime;
+                        struct tm tm;
+                        localtime_r(&when, &tm);
+                        strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
+                        line += buf;
+                        break;
+                    }
+                    case 'c': snprintf(buf, sizeof buf, "%u", e.checksum); line += buf; break;
+                    case 'l': line += e.link; break;
+                    case 'L': line += "\"" + e.link + "\""; break;
+                    default: break;
+                    }
+                }
+                printf("%s\n", line.c_str());
+            } else if (names) {
                 printf("%s\n", e.path.c_str());
             } else if (e.isDirectory()) {
                 printf("%s\t%o\t%u/%u\n", e.path.c_str(), e.mode, e.uid, e.gid);

@@ -31,6 +31,8 @@ struct Component
     Section payload;
     bool hasPayload = false;
     bool hasScripts = false;
+    bool hasBom = false;
+    Section bom;            // the Bom of the component: the bill of materials the package builder made
     Section scripts;        // the Scripts archive of the component (length 0: none)
 };
 
@@ -50,6 +52,8 @@ struct Contents
     uint64_t skipped = 0;
     bool hasScripts = false;
     std::string error;
+    bool list = false;                // Modified for pearOS: also collect every name of the archive
+    std::vector<std::string> names;
 };
 
 // Nothing for what is not an installer package.
@@ -63,5 +67,10 @@ Contents extract(const Package& package, const std::string& folder, const std::f
 bool install(const Package& package, const Component& component, const std::string& root, bool protect, std::vector<std::string>& files, std::string& error);
 // The Scripts archive of a component into `folder`.
 bool extractScripts(const Package& package, const Component& component, const std::string& folder, std::string& error);
+
+// Modified for pearOS: the names of the files of a payload; the members of a flat package into a new folder.
+bool payloadFiles(const Package& package, const Component& component, std::vector<std::string>& names, std::string& error);
+bool readBom(const Package& package, const Component& component, std::string& data);
+bool expand(const std::string& path, const std::string& folder, std::string& error);
 
 } // namespace cutefish::reef::package

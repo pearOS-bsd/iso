@@ -90,8 +90,19 @@ static bool receipt(const package::Package& package, const package::Component& c
 }
 
 // The bill of materials of a component beside its receipt (var/db/receipts/IDENTIFIER.bom), made from the files as installed: paths relative to the install location.
-static bool receiptBom(const package::Component& component, const std::string& root, const std::vector<std::string>& files, std::string& error)
+static bool receiptBom(const package::Package& pkg, const package::Component& component, const std::string& root, const std::vector<std::string>& files, std::string& error)
 {
+    // the Mac's installer keeps the package's own Bom as the receipt's
+    std::string own;
+    if (package::readBom(pkg, component, own)) {
+        std::filesystem::create_directories(root + "/var/db/receipts");
+        if (FILE* f = fopen((root + "/var/db/receipts/" + component.identifier + ".bom").c_str(), "wb")) {
+            const bool ok = fwrite(own.data(), 1, own.size(), f) == own.size();
+            fclose(f);
+            if (ok)
+                return true;
+        }
+    }
     std::string prefix = component.location;
     while (!prefix.empty() && prefix.front() == '/')
         prefix.erase(0, 1);
@@ -226,7 +237,7 @@ int main(int argc, char** argv)
         if (done && !script(temporary, "postinstall", *package, location, root))
             done = false, error = "The postinstall script of " + component.identifier + " failed.";
         if (done)
-            done = receipt(*package, component, root, error) && receiptBom(component, root, files, error);
+            done = receipt(*package, component, root, error) && receiptBom(*package, component, root, files, error);
         std::filesystem::remove_all(temporary, code);
         if (!done) {
             fprintf(stderr, "installer: %s\ninstaller: The install failed.\n", error.c_str());
