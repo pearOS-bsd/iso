@@ -52,4 +52,14 @@ if sudo -n true 2>/dev/null; then
 	echo "Apple's receipt plist keys:"; plutil -p /var/db/receipts/org.pearos.check.plist; echo "ours (installed into a folder):"; plutil -p "$T/vol/var/db/receipts/org.pearos.check.plist"
 	sudo /usr/sbin/pkgutil --forget org.pearos.check; sudo rm -rf /usr/local/pearcheck
 fi
+# 6. evidence for the open gaps (printed, not compared): what Apple's tools do, so ours can follow
+echo "== Apple probe: mkbom -i =="; printf './\n./d\n./d/f\n' > "$T/list"; /usr/bin/mkbom -i "$T/list" "$T/ilist.bom" 2>&1 | head -3; ls -l "$T/ilist.bom" 2>&1 | cut -c1-60
+printf '%s\t%s\n' . 40755 d 40755 d/f 100755 > /dev/null
+echo "== Apple probe: mkbom -i (path mode uid/gid size lines) =="; (cd "$T/t" && find . | sed 's|$|\t0\t0\t0|' ) > "$T/list2"; head -3 "$T/list2"
+/usr/bin/mkbom -i "$T/list2" "$T/ilist2.bom" 2>&1 | head -3; /usr/bin/lsbom "$T/ilist2.bom" 2>&1 | head -5
+echo "== Apple probe: pkgutil --pkg-groups =="; /usr/sbin/pkgutil --pkg-groups "$T/check.pkg" 2>&1 | head -5
+echo "== Apple probe: pkgutil --check-signature =="; /usr/sbin/pkgutil --check-signature "$T/check.pkg" 2>&1 | head -6
+echo "== Apple probe: pkgutil --export-plist =="; /usr/sbin/pkgutil --export-plist org.pearos.check 2>&1 | head -8
+echo "== Apple probe: pkgutil --unlink =="; /usr/sbin/pkgutil --unlink org.pearos.check 2>&1 | head -3
+echo "== Apple probe: pkgutil --help =="; /usr/sbin/pkgutil --help 2>&1 | head -60
 rm -rf "$T"; exit $fail
