@@ -15,12 +15,21 @@ The archive is read by `package.cpp` of pearOS-bsd/reef-src (BSD-3-Clause, `upst
 
     sh build.sh OUT && sh test.sh OUT
 
+## Receipts, bills of materials: `pkgutil`, `lsbom`, `mkbom`
+`installer` writes `var/db/receipts/IDENTIFIER.bom` beside the plist (built from the files as installed, paths relative to the install location, as the Mac's).  `bom.cpp` reads and writes the Mac's `BOMStore` format (blocks, the `Paths` tree keyed by (parent, name), `cksum` checksums).
+
+    pkgutil [--volume V] --pkgs[=REGEX] | --pkg-info ID | --files ID [--only-files|--only-dirs] | --forget ID
+    lsbom [-fdls] BOM      mkbom DIR BOM
+
+`pkgutil` also reads the binary property list receipts that the Mac's installer writes.  Installed at `/usr/sbin/pkgutil`, `/usr/bin/lsbom`, `/usr/bin/mkbom`.
+
 ## Verified
 2026-12-15, FreeBSD 14.5 and Linux: `test.sh`.  GitHub CLI's `gh_2.107.0_macOS_universal.pkg` installed into a folder on the FreeBSD lab VM, and the installed `gh --version` runs on pearOS.
+**Against the Mac's own tools** (`compare-mac.sh`, job `macos` of `.github/workflows/pkg.yml`, GitHub's macOS runner, output diffed): Apple's `lsbom` and ours print the same for a bom made by Apple's `mkbom` (all, `-s`, `-f`, `-d`, `-l`; 705 paths, links, order) and for the `Bom` of a package made by `pkgbuild`; Apple's `lsbom` prints the same for a bom made by our `mkbom` as for Apple's (so Apple's tools read ours, including a tree of several leaves); after Apple's `installer -pkg ... -target /`, our `pkgutil --pkgs=, --pkg-info, --files, --only-dirs, --only-files` print what Apple's `pkgutil` prints; the keys of Apple's receipt plist are the ones ours writes.
 
 ## Not done, not verified
-* Not compared side by side with the Mac's `installer` (messages, receipt bytes).
-* No `.bom` in the receipt, so `pkgutil --files` has nothing to list; no `pkgutil` of our own.
+* Our `installer` has not been run next to Apple's with the same package for its messages (the macOS runner has no `installd` check for ours); receipts of ours are XML plists, Apple's are binary (both are read).
+* `pkgutil`: `--expand`, `--payload-files`, `--file-info`, `--pkg-groups`, `--check-signature`, `--export-plist` are not there.  `lsbom -p` (format letters), `mkbom -i` are not there.  The `.bom` of a package is not copied from the package's own `Bom` (made from the installed files; owners are those of the installing user when not root).
 * The `Distribution` file's choices and its JavaScript checks are ignored: every component is installed.
 * Signatures are not checked.  No rollback of a failed installation.  No graphical Installer.app.
-* An installation into `/` of a running system has not been tried (the tests use a folder as the volume).
+* An installation into `/` of a running pearOS has not been tried (the tests use a folder as the volume; the macOS runner installed Apple's own into `/`).
