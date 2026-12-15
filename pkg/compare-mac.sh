@@ -32,6 +32,7 @@ rm -rf "$T/xa" "$T/xo"; /usr/sbin/pkgutil --expand "$T/check.pkg" "$T/xa" >/dev/
 (cd "$T/xa" && find . | sort) > "$T/a3"; (cd "$T/xo" && find . | sort) > "$T/o3"; check "pkgutil --expand: files" "$T/a3" "$T/o3"
 diff -r "$T/xa" "$T/xo" > "$T/a3" 2>&1; echo "expand tree bytes: $(wc -l < "$T/a3") differing lines"; head -5 "$T/a3"
 /usr/sbin/pkgutil --payload-files "$T/check.pkg" > "$T/a3" 2>&1; "$B/pkgutil" --payload-files "$T/check.pkg" > "$T/o3" 2>&1; check "pkgutil --payload-files" "$T/a3" "$T/o3"
+/usr/sbin/pkgutil --check-signature "$T/check.pkg" > "$T/a3" 2>&1; "$B/pkgutil" --check-signature "$T/check.pkg" > "$T/o3" 2>&1; check "pkgutil --check-signature (unsigned)" "$T/a3" "$T/o3"
 # 4. our installer into a folder, then the files must be those Apple's pkgutil lists for the package
 mkdir -p "$T/vol"
 "$B/installer" -pkg "$T/check.pkg" -target "$T/vol" > "$T/inst.out" 2>&1; cat "$T/inst.out"

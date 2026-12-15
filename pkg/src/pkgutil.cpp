@@ -178,7 +178,7 @@ int main(int argc, char** argv)
             command = "pkgs";
         else if (a == "--expand" && i + 2 < argc)
             command = "expand", argument = argv[i + 1], pattern = argv[i + 2], i += 2;
-        else if ((a == "--payload-files" || a == "--file-info") && i + 1 < argc)
+        else if ((a == "--payload-files" || a == "--file-info" || a == "--check-signature") && i + 1 < argc)
             command = a.substr(2), argument = argv[++i];
         else if ((a == "--pkg-info" || a == "--files" || a == "--forget" || a == "--pkg-info-plist" || a == "--lsbom") && i + 1 < argc)
             command = a.substr(2), argument = argv[++i];
@@ -198,6 +198,21 @@ int main(int argc, char** argv)
             if (!havePattern || regexec(&re, id.c_str(), 0, nullptr, 0) == 0)
                 printf("%s\n", id.c_str());
         }
+        return 0;
+    }
+    if (command == "check-signature") {
+        const int state = cutefish::reef::package::signatureState(argument);
+        if (state < 0) {
+            fprintf(stderr, "pkgutil: cannot read '%s' as a package\n", argument.c_str());
+            return 1;
+        }
+        const size_t slash = argument.rfind('/');
+        printf("Package \"%s\":\n", argument.c_str() + (slash == std::string::npos ? 0 : slash + 1));
+        if (state == 0) {
+            printf("   Status: no signature\n");
+            return 0;
+        }
+        printf("   Status: signed (certificate chain not evaluated)\n");
         return 0;
     }
     if (command == "expand" || command == "payload-files") {

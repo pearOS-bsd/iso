@@ -417,6 +417,30 @@ static std::optional<Items> readItems(int fd)
     return items;
 }
 
+// Modified for pearOS: 1 when the table of contents carries a <signature> (the certificate chain is not evaluated), 0 when it does not, -1 for what is no xar archive.
+static int tocSignature(int fd)
+{
+    unsigned char header[28];
+    if (!readAt(fd, 0, header, sizeof header) || memcmp(header, "xar!", 4) != 0)
+        return -1;
+    const uint64_t headerSize = bigEndian(header + 4, 2);
+    const uint64_t packedSize = bigEndian(header + 8, 8);
+    const uint64_t size = bigEndian(header + 16, 8);
+    if (headerSize < sizeof header || packedSize > MaximumFile || size == 0 || size > MaximumFile)
+        return -1;
+    std::vector<unsigned char> packed(packedSize);
+    if (!readAt(fd, headerSize, packed.data(), packed.size()))
+        return -1;
+    std::vector<unsigned char> text(size);
+    uLongf length = text.size();
+    if (uncompress(text.data(), &length, packed.data(), packed.size()) != Z_OK)
+        return -1;
+    const Document document = {xmlReadMemory(reinterpret_cast<const char*>(text.data()), int(length), "toc.xml", nullptr, ParseOptions)};
+    const xmlNode* root = document.document ? xmlDocGetRootElement(document.document) : nullptr;
+    const xmlNode* toc = child(root, "toc");
+    return toc ? (child(toc, "signature") ? 1 : 0) : -1;
+}
+
 static std::optional<Component> readComponent(int fd, const Items& items, const std::string& prefix)
 {
     const auto info = items.find(prefix + "PackageInfo");
@@ -827,6 +851,12 @@ static Contents process(const Package& package, const std::string& folder, const
     }
     contents.applications.assign(applications.begin(), applications.end());
     return contents;
+}
+
+int signatureState(const std::string& path)
+{
+    const Descriptor file = {::open(path.c_str(), O_RDONLY | O_CLOEXEC)};
+    return file.fd < 0 ? -1 : tocSignature(file.fd);
 }
 
 std::optional<Package> load(const std::string& path)

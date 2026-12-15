@@ -56,6 +56,8 @@ struct Contents
     std::vector<std::string> names;
 };
 
+// Modified for pearOS: 1 signed (certificates not evaluated), 0 unsigned, -1 not a flat package.
+int signatureState(const std::string& path);
 // Nothing for what is not an installer package.
 std::optional<Package> load(const std::string& path);
 Contents contents(const Package& package);
