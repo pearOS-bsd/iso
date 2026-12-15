@@ -1,5 +1,5 @@
 #!/bin/sh
-# sh build.sh OUTDIR -> OUTDIR/dmgtool (reads .dmg images) and OUTDIR/hdiutil (makes, converts and verifies them, with the command line of the Mac's).  FreeBSD or Linux.
+# sh build.sh OUTDIR -> OUTDIR/dmgtool (reads .dmg images) and OUTDIR/hdiutil (attach, detach: hdiutil.sh) and OUTDIR/hdiutil-core (makes, converts and verifies them, with the command line of the Mac's).  FreeBSD or Linux.
 # Needs zlib, bzip2, liblzma (in the base system of FreeBSD) and ICU (hdiutil: the names of HFS+ are stored decomposed).
 set -e
 H="$(cd "$(dirname "$0")" && pwd)"; O="${1:-$H/out}"; mkdir -p "$O/obj"
@@ -13,5 +13,6 @@ done
 U="$H/upstream/reef-hdiutil"
 "$CC" -O2 -c "$H/bzip2-name.c" -o "$O/obj/bzip2-name.o"
 "$CXX" -std=c++20 -O2 -Ddlopen=pear_dlopen $INC -c "$U/udif.cpp" -o "$O/obj/udif.o"
-"$CXX" -std=c++20 -O2 $INC -o "$O/hdiutil" "$U/main.cpp" "$U/tree.cpp" "$U/hfs.cpp" "$U/optical.cpp" "$O/obj/udif.o" "$O/obj/bzip2-name.o" $Z $LIB -licuuc -lz -llzma -lpthread -ldl
+"$CXX" -std=c++20 -O2 $INC -o "$O/hdiutil-core" "$U/main.cpp" "$U/tree.cpp" "$U/hfs.cpp" "$U/optical.cpp" "$O/obj/udif.o" "$O/obj/bzip2-name.o" $Z $LIB -licuuc -lz -llzma -lpthread -ldl
 rm -rf "$O/obj"
+install -m 755 "$H/hdiutil.sh" "$O/hdiutil"

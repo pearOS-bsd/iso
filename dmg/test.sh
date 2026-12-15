@@ -23,3 +23,15 @@ for f in UDZO UDBZ ULFO ULMO UDRO; do
 	[ "$(readlink "$T/x/link")" = numbers.txt ]
 	echo "ok $f"
 done
+# attach / detach (the volume is opened by extraction): the files appear at the mount point, info lists it, detach removes it
+export HDIUTIL_STATE="$T/state"
+out="$("$B/hdiutil" attach -nobrowse -mountpoint "$T/mnt" "$T/UDZO.dmg")"
+[ "$out" = "/dev/disk4s1	Apple_HFS	$T/mnt" ]
+sums "$T/mnt" | diff "$T/want" -
+"$B/hdiutil" info | grep -q "$T/mnt"
+"$B/hdiutil" attach -plist -mountpoint "$T/mnt2" "$T/ULFO.dmg" | grep -q "<string>$T/mnt2</string>"
+[ "$("$B/hdiutil" detach "$T/mnt")" = '"disk4" ejected.' ] && [ ! -e "$T/mnt" ] && [ -d "$T/mnt2" ]
+"$B/hdiutil" detach disk5 >/dev/null && [ ! -e "$T/mnt2" ]
+! "$B/hdiutil" detach disk9 2>/dev/null
+"$B/hdiutil" verify -quiet "$T/UDZO.dmg"     # other verbs reach hdiutil-core
+echo "ok attach, info, detach"
