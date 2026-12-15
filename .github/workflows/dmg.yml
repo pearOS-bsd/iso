@@ -30,3 +30,16 @@ jobs:
             sudo pkg install -y icu >/dev/null
             sh dmg/build.sh /tmp/dmg-out
             sh dmg/test.sh /tmp/dmg-out
+  macos:
+    # the same images to Apple's hdiutil and to ours, both directions (dmg/compare-mac.sh)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ours
+        run: |
+          brew install icu4c xz >/dev/null || brew install icu4c@77 xz >/dev/null || true
+          ICU="$(brew --prefix icu4c 2>/dev/null || ls -d /opt/homebrew/opt/icu4c* | head -1)"
+          export CPATH="$ICU/include:$(brew --prefix xz)/include" LIBRARY_PATH="$ICU/lib:$(brew --prefix xz)/lib"
+          sh dmg/build.sh "$PWD/out"
+      - name: Apple's against ours
+        run: sh dmg/compare-mac.sh out
