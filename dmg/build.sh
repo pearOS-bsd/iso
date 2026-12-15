@@ -12,7 +12,9 @@ done
 "$CC" -O2 -Wall -I"$H" $INC -o "$O/dmgtool" "$H/dmgtool.c" $Z $LIB -lz -lbz2 -llzma
 U="$H/upstream/reef-hdiutil"
 "$CC" -O2 -c "$H/bzip2-name.c" -o "$O/obj/bzip2-name.o"
-"$CXX" -std=c++20 -O2 -Ddlopen=pear_dlopen $INC -c "$U/udif.cpp" -o "$O/obj/udif.o"
+# upstream/ stays unchanged: a chunk of zeros is written as ZeroFill (0) like Apple's hdiutil does, not as Ignore (2), which Apple's verify and attach reject (found by diag-udif.py)
+sed 's/return Ignore;/return ZeroFill;/' "$U/udif.cpp" > "$O/obj/udif-pear.cpp"
+"$CXX" -std=c++20 -O2 -Ddlopen=pear_dlopen $INC -I"$U" -c "$O/obj/udif-pear.cpp" -o "$O/obj/udif.o"
 "$CXX" -std=c++20 -O2 $INC -o "$O/hdiutil-core" "$U/main.cpp" "$U/tree.cpp" "$U/hfs.cpp" "$U/optical.cpp" "$O/obj/udif.o" "$O/obj/bzip2-name.o" $Z $LIB -licuuc -lz -llzma -lpthread -ldl
 rm -rf "$O/obj"
 install -m 755 "$H/hdiutil.sh" "$O/hdiutil"
