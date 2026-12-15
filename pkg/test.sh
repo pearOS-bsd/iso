@@ -26,3 +26,24 @@ echo "ok the folders of the system are protected"
 "$B/installer" -pkg "$T/p/hostile.pkg" -target "$T/v" > /dev/null
 [ ! -e "$T/escape" ] && [ ! -e "$T/escape2" ] && [ ! -e "$T/escape3" ] && [ "$(cat "$T/v/fine")" = yes ]
 echo "ok nothing leaves the volume"
+# receipts: the bill of materials beside the plist, read by lsbom and pkgutil
+rm -rf "$T/v/Applications" "$T/v/usr/local/bin"
+"$B/installer" -pkg "$T/p/good.pkg" -target "$T/v" > /dev/null
+"$B/pkgutil" --volume "$T/v" --pkgs | grep -qx org.example.app
+[ "$("$B/pkgutil" --volume "$T/v" --pkgs=tool)" = org.example.tool ]
+"$B/pkgutil" --volume "$T/v" --pkg-info org.example.tool | grep -q '^location: usr/local$'
+"$B/pkgutil" --volume "$T/v" --pkg-info org.example.app | grep -q '^package-id: org.example.app$'
+"$B/pkgutil" --volume "$T/v" --files org.example.app | sort | tr '\n' ' ' | grep -q '^Applications Applications/A.app Applications/A.app/link Applications/A.app/run $'
+"$B/pkgutil" --volume "$T/v" --files org.example.tool --only-files | sort | tr '\n' ' ' | grep -q '^bin/tool etc/conf $'
+"$B/lsbom" -s "$T/v/var/db/receipts/org.example.tool.bom" | grep -q '^./bin/tool$'
+"$B/lsbom" "$T/v/var/db/receipts/org.example.tool.bom" | grep -q "^./etc/conf	100600	.*	3	"
+"$B/pkgutil" --volume "$T/v" --forget org.example.tool > /dev/null; [ ! -e "$T/v/var/db/receipts/org.example.tool.bom" ]
+echo "ok receipts: .bom, pkgutil --pkgs --pkg-info --files --forget, lsbom"
+# mkbom -> lsbom, with a big folder (several leaves) and a link
+mkdir -p "$T/b/d" "$T/b/e"; echo hello > "$T/b/d/f"; ln -s d/f "$T/b/l"; i=0; while [ $i -lt 700 ]; do echo $i > "$T/b/e/file$i"; i=$((i+1)); done
+"$B/mkbom" -u "$T/b" "$T/b.bom"
+[ "$("$B/lsbom" -s "$T/b.bom" | wc -l)" -eq 705 ]
+"$B/lsbom" "$T/b.bom" | grep -q "^./d/f	100[0-7]*	0/0	6	"
+[ "$("$B/lsbom" "$T/b.bom" | grep '^./d/f' | cut -f5)" = "$(cksum "$T/b/d/f" | cut -d' ' -f1)" ]
+"$B/lsbom" -l "$T/b.bom" | grep -q '^./l	'
+echo "ok mkbom and lsbom (705 paths, checksum = cksum)"

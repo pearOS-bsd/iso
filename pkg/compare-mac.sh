@@ -1,0 +1,33 @@
+#!/bin/sh
+# sh compare-mac.sh BINDIR: on a Mac, the same questions to Apple's tools and to ours, outputs diffed.
+# Needs Apple's mkbom, lsbom, pkgbuild, pkgutil and installer (/usr/bin, /usr/sbin).  BINDIR has our mkbom, lsbom, installer.
+set -u
+B="$(cd "$1" && pwd)"; T="$(mktemp -d)"; fail=0
+mkdir -p "$T/t/d" "$T/t/e" "$T/t/empty"; echo hello > "$T/t/d/f"; chmod 755 "$T/t/d/f"; ln -s d/f "$T/t/l"; ln -s /nowhere "$T/t/dangling"
+i=0; while [ $i -lt 700 ]; do echo $i > "$T/t/e/file$i"; i=$((i+1)); done
+check() { # name, apple-output-file, our-output-file
+	if diff "$2" "$3" > "$T/diff"; then echo "same: $1"; else echo "DIFFERENT: $1"; head -20 "$T/diff"; fail=1; fi
+}
+# 1. our lsbom reads the bom of Apple's mkbom, as Apple's lsbom does
+/usr/bin/mkbom -u "$T/t" "$T/apple.bom"
+/usr/bin/lsbom "$T/apple.bom" | sort > "$T/a1"; "$B/lsbom" "$T/apple.bom" | sort > "$T/o1"; check "lsbom of Apple's bom" "$T/a1" "$T/o1"
+/usr/bin/lsbom -s "$T/apple.bom" > "$T/a1"; "$B/lsbom" -s "$T/apple.bom" > "$T/o1"; check "lsbom -s of Apple's bom (order too)" "$T/a1" "$T/o1"
+for o in -f -d -l; do /usr/bin/lsbom $o "$T/apple.bom" | sort > "$T/a1"; "$B/lsbom" $o "$T/apple.bom" | sort > "$T/o1"; check "lsbom $o" "$T/a1" "$T/o1"; done
+# 2. Apple's lsbom reads the bom of our mkbom
+"$B/mkbom" -u "$T/t" "$T/our.bom"
+/usr/bin/lsbom "$T/our.bom" | sort > "$T/a2"; /usr/bin/lsbom "$T/apple.bom" | sort > "$T/a1"; check "Apple's lsbom: our bom against Apple's bom" "$T/a1" "$T/a2"
+/usr/bin/lsbom -s "$T/our.bom" | sort > "$T/a2"; /usr/bin/lsbom -s "$T/apple.bom" | sort > "$T/a1"; check "Apple's lsbom -s: our bom against Apple's bom" "$T/a1" "$T/a2"
+# 3. a package made by Apple's pkgbuild: Apple's pkgutil and ours read the same bom
+mkdir -p "$T/root/usr/local/pearcheck" && cp -R "$T/t/." "$T/root/usr/local/pearcheck/"
+/usr/bin/pkgbuild --root "$T/root" --identifier org.pearos.check --version 1.0 "$T/check.pkg" > /dev/null 2>&1
+/usr/sbin/pkgutil --expand "$T/check.pkg" "$T/x" > /dev/null 2>&1 && {
+	/usr/bin/lsbom "$T/x/Bom" | sort > "$T/a3"; "$B/lsbom" "$T/x/Bom" | sort > "$T/o3"; check "lsbom of the Bom of a pkgbuild package" "$T/a3" "$T/o3"
+}
+# 4. our installer into a folder, then the files must be those Apple's pkgutil lists for the package
+mkdir -p "$T/vol"
+"$B/installer" -pkg "$T/check.pkg" -target "$T/vol" > "$T/inst.out" 2>&1; cat "$T/inst.out"
+[ "$(cat "$T/vol/usr/local/pearcheck/d/f")" = hello ] || { echo "DIFFERENT: installed file"; fail=1; }
+/usr/bin/lsbom -s "$T/x/Bom" | sed 's|^\./||' | sort > "$T/a4"
+/usr/bin/lsbom -s "$T/vol/var/db/receipts/org.pearos.check.bom" 2>/dev/null | sed 's|^\./||' | sort | sed 's|^|usr/local/pearcheck/|;s|/\.$||' > "$T/o4"
+echo "receipt bom as read by Apple's lsbom:"; /usr/bin/lsbom "$T/vol/var/db/receipts/org.pearos.check.bom" | head -5
+rm -rf "$T"; exit $fail

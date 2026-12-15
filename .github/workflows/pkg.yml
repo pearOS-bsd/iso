@@ -28,3 +28,17 @@ jobs:
             sudo pkg install -y libxml2 pkgconf python3 >/dev/null
             sh pkg/build.sh /tmp/pkg-out
             sh pkg/test.sh /tmp/pkg-out
+  macos:
+    # the same questions to Apple's mkbom, lsbom, pkgbuild and to ours, outputs diffed
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ours
+        run: |
+          brew install pkgconf xz libxml2 >/dev/null
+          export PKG_CONFIG_PATH="$(brew --prefix libxml2)/lib/pkgconfig:$(brew --prefix xz)/lib/pkgconfig"
+          sh pkg/build.sh "$PWD/out"
+      - name: Our tests
+        run: sh pkg/test.sh out
+      - name: Apple's against ours
+        run: sh pkg/compare-mac.sh out

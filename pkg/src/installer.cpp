@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #include "package.h"
+#include "bom.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <map>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -85,6 +87,67 @@ static bool receipt(const package::Package& package, const package::Component& c
         "</dict>\n</plist>\n",
         date, xml(prefix).c_str(), xml(std::filesystem::path(package.path).filename().string()).c_str(), xml(identifier).c_str(), xml(component.version).c_str());
     return fclose(out) == 0;
+}
+
+// The bill of materials of a component beside its receipt (var/db/receipts/IDENTIFIER.bom), made from the files as installed: paths relative to the install location.
+static bool receiptBom(const package::Component& component, const std::string& root, const std::vector<std::string>& files, std::string& error)
+{
+    std::string prefix = component.location;
+    while (!prefix.empty() && prefix.front() == '/')
+        prefix.erase(0, 1);
+    while (!prefix.empty() && prefix.back() == '/')
+        prefix.pop_back();
+    const std::string base = root + (prefix.empty() ? "" : "/" + prefix);
+    std::vector<bom::Entry> entries;
+    std::map<std::string, bool> seen;
+    std::vector<bom::Entry> all;
+    bom::Entry top;
+    struct stat status;
+    if (stat(base.c_str(), &status) != 0) {
+        error = base + ": " + strerror(errno);
+        return false;
+    }
+    top.path = ".";
+    top.mode = static_cast<uint16_t>(status.st_mode & 0177777);
+    top.uid = status.st_uid;
+    top.gid = status.st_gid;
+    top.mtime = static_cast<uint32_t>(status.st_mtime);
+    entries.push_back(top);
+    for (std::string name : files) {
+        if (!prefix.empty()) {
+            if (name.compare(0, prefix.size() + 1, prefix + "/") != 0)
+                continue;
+            name.erase(0, prefix.size() + 1);
+        }
+        if (name.empty() || seen[name])
+            continue;
+        seen[name] = true;
+        std::vector<bom::Entry> one;
+        const std::string real = base + "/" + name;
+        struct stat st;
+        if (lstat(real.c_str(), &st) != 0)
+            continue;
+        bom::Entry e;
+        e.path = "./" + name;
+        e.mode = static_cast<uint16_t>(st.st_mode & 0177777);
+        e.uid = st.st_uid;
+        e.gid = st.st_gid;
+        e.mtime = static_cast<uint32_t>(st.st_mtime);
+        e.size = static_cast<uint32_t>(st.st_size);
+        if (S_ISLNK(st.st_mode)) {
+            char target[4096];
+            const ssize_t n = readlink(real.c_str(), target, sizeof target - 1);
+            if (n >= 0) {
+                e.link.assign(target, n);
+                e.size = static_cast<uint32_t>(n);
+                e.checksum = bom::cksum(target, n);
+            }
+        } else if (S_ISREG(st.st_mode) && !bom::cksumFile(real, e.checksum, error)) {
+            return false;
+        }
+        entries.push_back(e);
+    }
+    return bom::write(root + "/var/db/receipts/" + component.identifier + ".bom", entries, error);
 }
 
 static int usage()
@@ -163,7 +226,7 @@ int main(int argc, char** argv)
         if (done && !script(temporary, "postinstall", *package, location, root))
             done = false, error = "The postinstall script of " + component.identifier + " failed.";
         if (done)
-            done = receipt(*package, component, root, error);
+            done = receipt(*package, component, root, error) && receiptBom(component, root, files, error);
         std::filesystem::remove_all(temporary, code);
         if (!done) {
             fprintf(stderr, "installer: %s\ninstaller: The install failed.\n", error.c_str());
