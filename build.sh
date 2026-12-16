@@ -261,6 +261,31 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 	if [ -d "$SYSDIR/dev/acpica" ] && (cd "$WORK/darwinator" && make SYSDIR="$SYSDIR" clean >/dev/null 2>&1; make SYSDIR="$SYSDIR" >"$WORK/darwinator_ko.log" 2>&1); then
 		install -d "$ROOT/boot/modules" && install -m 555 "$WORK/darwinator/darwinator.ko" "$ROOT/boot/modules/darwinator.ko" && echo "darwinator.ko built against $SYSDIR"
 	else echo "NOTE: darwinator.ko not built (no kernel sources or it did not compile: see $WORK/darwinator_ko.log): only machrun runs Mach-O files"; fi
+	# System Integrity Protection (darwinator/rootless, docs/development/SIP.md), OFF by default: PEAR_SIP=1 puts the policy module, csrutil, mkrootless and rootless.conf in the image.  Nothing is loaded
+	# and nothing is marked: the image's boot configuration is not touched.  The owner turns it on from the recovery system ("csrutil enable [volume]": marks the files, writes the loader setting).
+	# Needs the sip-milestone branch of darwinator until it is merged: PEAR_DARWINATOR_REF=sip-milestone-2
+	if [ "${PEAR_SIP:-0}" = 1 ]; then
+		if [ -d "$WORK/darwinator/rootless" ] && [ -d "$SYSDIR/dev/acpica" ] && (cd "$WORK/darwinator/rootless" && make SYSDIR="$SYSDIR" clean >/dev/null 2>&1; make -C tools clean >/dev/null 2>&1; make SYSDIR="$SYSDIR" >"$WORK/rootless_ko.log" 2>&1 && make -C tools >>"$WORK/rootless_ko.log" 2>&1); then
+			R="$WORK/darwinator/rootless"
+			install -d "$ROOT/boot/modules" "$ROOT/usr/bin" "$ROOT/usr/libexec" "$ROOT/System/Library/Sandbox"
+			install -m 555 "$R/mac_rootless.ko" "$ROOT/boot/modules/mac_rootless.ko"
+			install -m 555 "$R/tools/csrutil" "$ROOT/usr/bin/csrutil"
+			install -m 555 "$R/tools/mkrootless" "$ROOT/usr/libexec/mkrootless"
+			install -m 444 "$R/rootless.conf" "$ROOT/System/Library/Sandbox/rootless.conf"
+			install -m 555 "$HERE/overlay/etc-rc.d-mkrootless" "$ROOT/etc/rc.d/mkrootless"    # the inheritance daemon (starts only when the policy is loaded)
+			# the entitlements of the programs that need them (an attribute of the protected executable; best effort: the file system of the image must have extended attributes)
+			setextattr system com.apple.rootless.entitlements com.apple.rootless.install "$ROOT/usr/libexec/mkrootless" 2>/dev/null || echo "NOTE: could not give mkrootless its install entitlement (no extended attributes on the image's file system): the first boot must do it before csrutil enable"
+			# the camera daemon (d/bsd/cameracaptured), if the d repository is checked out with it
+			if [ -f "$WORK/d/bsd/cameracaptured/main.c" ]; then
+				C="$WORK/d/bsd/cameracaptured"
+				if cc -static -O2 -std=gnu99 -o "$ROOT/usr/libexec/cameracaptured" "$C/main.c" "$C/backends.c" "$C/camcore.c" 2>/dev/null; then
+					chmod 555 "$ROOT/usr/libexec/cameracaptured"
+					setextattr system com.apple.rootless.entitlements com.apple.private.camera "$ROOT/usr/libexec/cameracaptured" 2>/dev/null || echo "NOTE: cameracaptured has no camera entitlement (no extended attributes)"
+				else echo "NOTE: cameracaptured did not build"; fi
+			fi
+			echo "System Integrity Protection built in (off: csrutil enable from the recovery system turns it on)"
+		else echo "NOTE: PEAR_SIP=1 but rootless did not build (needs PEAR_DARWINATOR_REF with rootless/ and the kernel sources: see $WORK/rootless_ko.log)"; [ -n "${PEAR_SIP_STRICT:-}" ] && exit 1; fi
+	fi
 else echo "NOTE: pearOS-bsd/darwinator could not be fetched: this image does not run Mac programs"; fi
 # /open: our AppKit, Cocoa and the stand-in libraries, built here with clang + ld64.lld from the open sources (dyld/tools/sdk/build-open-sdk.sh): no Mac, no file of Apple's. The programs run through the real dyld of the owner's Mac (macdeps puts it
 # and the cache on the machine); the files of this directory are ours.

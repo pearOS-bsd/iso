@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# PROVIDE: mkrootless
+# REQUIRE: FILESYSTEMS
+# BEFORE: LOGIN
+# KEYWORD: shutdown
+#
+# System Integrity Protection, inheritance: an installer that creates something in a protected directory leaves it
+# without a mark (the kernel policy cannot mark by itself on every file system); this daemon gives it the mark the
+# configuration asks for.  Only when the policy is loaded (csrutil enable, from the recovery system); otherwise it does nothing.
+# docs/development/SIP.md, "Updates".
+
+. /etc/rc.subr
+
+name="mkrootless"
+rcvar="mkrootless_enable"
+load_rc_config $name
+: ${mkrootless_enable:="YES"}
+: ${mkrootless_interval:="10"}
+: ${mkrootless_paths:="/System /bin /sbin /lib /libexec /usr /etc/rc.d /boot"}
+
+pidfile="/var/run/${name}.pid"
+command="/usr/sbin/daemon"
+command_args="-f -P ${pidfile} /usr/libexec/mkrootless -w ${mkrootless_interval} -r / /System/Library/Sandbox/rootless.conf ${mkrootless_paths}"
+start_precmd="mkrootless_precmd"
+
+mkrootless_precmd()
+{
+	# no policy, nothing to mark
+	sysctl -n security.mac.rootless.unmarked >/dev/null 2>&1 || { echo "mkrootless: protection is off (csrutil enable turns it on)"; return 1; }
+	[ -x /usr/libexec/mkrootless ] || return 1
+}
+
+run_rc_command "$1"
