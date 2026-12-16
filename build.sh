@@ -513,6 +513,14 @@ python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 # aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
 # directories become links to it (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image)
 for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
+# ICU_DATA_OURS=1: ICU's data file is ours (thirdparty/icu, built from Apple's open ICU source by CI, release icu-78.1), a real directory in the image, not
+# Apple's file on the cache disk.  ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it.
+if [ -n "${ICU_DATA_OURS:-}" ]; then
+	icut="${ICU_DATA_TARBALL:-$WORK/icu-data-78.1.tar.gz}"
+	[ -f "$icut" ] || curl -fsSL --retry 3 -o "$icut" https://github.com/pearOS-bsd/thirdparty/releases/download/icu-78.1/icu-data-78.1.tar.gz || { echo "ICU data download failed"; exit 1; }
+	rm -f "$ROOT/usr/share/icu"; tar -C "$ROOT/usr/share" -xzf "$icut" icu
+	[ -s "$ROOT/usr/share/icu/icudt78l.dat" ] || { echo "image check failed: icudt78l.dat missing from the ICU data tarball"; exit 1; }
+fi
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
