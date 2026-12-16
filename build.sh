@@ -451,6 +451,7 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_mdns" 
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_launchd" "$ROOT/$d/rc.d/wsbsd_launchd"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_machrun" "$ROOT/$d/rc.d/wsbsd_machrun"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macdeps" "$ROOT/$d/rc.d/wsbsd_macdeps"; done
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_nomac" "$ROOT/$d/rc.d/wsbsd_nomac"; done	# off by default: runs our launchd in a no-Apple root (/usr/share/pearos/nomac-root) when there is no cache disk
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_wifi" "$ROOT/$d/rc.d/wsbsd_wifi"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_bluetooth" "$ROOT/$d/rc.d/wsbsd_bluetooth"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_gpu" "$ROOT/$d/rc.d/wsbsd_gpu"; done
