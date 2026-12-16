@@ -363,6 +363,8 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		if [ -x "$WORK/darwin-out/powerd/out/powerd" ]; then
 			install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/powerd/out/powerd" "$ROOT/usr/libexec/pearos/powerd" && install -m 644 "$D_DIR"/darwin/powerd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"
 		else echo "NOTE: powerd was not built: the Mac programs will see no battery"; fi
+		# WebKit (docs/development/WEBKIT.md): the jobs of the three XPC services a WKWebView starts (WebContent, Networking, GPU: Apple's own programs from the cache disk, macdeps/framework-resources.sh, started once per xpc_connection_create by launchd's _MultipleInstances)
+		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/webkit/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no WebKit job plists in d: a WKWebView will have no WebContent process"
 		# coreaudiod (d/darwin/coreaudiod): the audio daemon of the Mac programs, at the Mac's path, a job of the Mach launchd started when a program asks for com.apple.audio.audiohald; it plays into FreeBSD sound(4).  Its jobs folder also has the Mac's AudioComponentRegistrar and systemsoundserverd (from the cache disk)
 		if [ -x "$WORK/darwin-out/coreaudiod/out/coreaudiod" ]; then
 			install -d "$ROOT/usr/sbin" "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/coreaudiod/out/coreaudiod" "$ROOT/usr/sbin/coreaudiod" && install -m 644 "$D_DIR"/darwin/coreaudiod/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"
