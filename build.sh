@@ -370,6 +370,19 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf "$ROOT/usr/libexec/pearos/NotificationCenter.app"; cp -R "$WORK/nc-out/NotificationCenter.app" "$ROOT/usr/libexec/pearos/NotificationCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/notificationcenter-cocoa/launchd/com.apple.notificationcenterui.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "NotificationCenter built"
 	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
+	# the applications of macOS that we write (docs/development/DEFAULT-APPS.md in the docs repository): the launchers (Apps, Mission Control, Siri, Time Machine, About This Mac, the Finder's place openers) at the
+	# Mac's paths under our names (the skeleton of an Apple name that ours replaces is removed), screencapture at /usr/sbin, and the SystemUIServer agent that starts it for the screenshot hot keys
+	if [ -f "$CCW/apps/launchers/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/launchers/build-bsd.sh" "$WORK/ln-out" ours >"$WORK/ln.log" 2>&1; then
+		while IFS='|' read -r macp ourp; do [ "$macp" != "$ourp" ] && rm -rf "$ROOT/$macp"; done < "$WORK/ln-out/bundles.txt"
+		for d in System; do [ -d "$WORK/ln-out/$d" ] && cp -R "$WORK/ln-out/$d" "$ROOT/"; done; echo "launcher applications built"
+	else echo "NOTE: the launcher applications did not build (see $WORK/ln.log)"; tail -3 "$WORK/ln.log" 2>/dev/null; fi
+	if [ -f "$CCW/apps/screencapture/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/screencapture/build-bsd.sh" "$WORK/scr-out" >"$WORK/scr.log" 2>&1 && [ -x "$WORK/scr-out/screencapture" ]; then
+		install -d "$ROOT/usr/sbin"; install -m 755 "$WORK/scr-out/screencapture" "$ROOT/usr/sbin/screencapture"; echo "screencapture built"
+	else echo "NOTE: screencapture did not build (see $WORK/scr.log)"; tail -3 "$WORK/scr.log" 2>/dev/null; fi
+	if [ -f "$CCW/apps/systemuiserver-cocoa/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/systemuiserver-cocoa/build-bsd.sh" "$WORK/sui-out" >"$WORK/sui.log" 2>&1 && [ -x "$WORK/sui-out/SystemUIServer.app/Contents/MacOS/SystemUIServer" ]; then
+		rm -rf "$ROOT/usr/libexec/pearos/SystemUIServer.app"; cp -R "$WORK/sui-out/SystemUIServer.app" "$ROOT/usr/libexec/pearos/SystemUIServer.app"; install -d "$ROOT/usr/libexec/pearos/jobs"
+		install -m 644 "$CCW/apps/systemuiserver-cocoa/launchd/com.apple.SystemUIServer.agent.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "SystemUIServer (screenshot hot keys) built"
+	else echo "NOTE: the SystemUIServer agent did not build (see $WORK/sui.log)"; tail -3 "$WORK/sui.log" 2>/dev/null; fi
 	# window management of AppKit (apps/windowmanager-cocoa, docs/development/WINDOW-SNAPPING.md): the BSXPC server of com.apple.windowmanager.server (the Mac's WindowManager.app answers AppKit's window transactions: tiling
 	# from Window > Move & Resize and the green button, minimize / restore, the drag of a window to the screen edge with the tile preview); a launchd job of the console user.  The in-process version
 	# (apps/windowmanager-cocoa/inproc, compiled into the Finder) is the fallback when the agent does not build.
