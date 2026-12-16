@@ -1,0 +1,44 @@
+name: pkg
+on:
+  push:
+    paths: ['pkg/**', '.github/workflows/pkg.yml']
+  pull_request:
+    paths: ['pkg/**', '.github/workflows/pkg.yml']
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-dev liblzma-dev zlib1g-dev
+      - name: Build installer and install the test packages
+        run: sh pkg/build.sh "$PWD/out" && sh pkg/test.sh out
+  freebsd:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cross-platform-actions/action@v1.7.0
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '14.5'
+          shell: sh
+          run: |
+            set -e
+            sudo pkg install -y libxml2 pkgconf python3 >/dev/null
+            sh pkg/build.sh /tmp/pkg-out
+            sh pkg/test.sh /tmp/pkg-out
+  macos:
+    # the same questions to Apple's mkbom, lsbom, pkgbuild and to ours, outputs diffed
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ours
+        run: |
+          brew install pkgconf xz libxml2 >/dev/null
+          export PKG_CONFIG_PATH="$(brew --prefix libxml2)/lib/pkgconfig:$(brew --prefix xz)/lib/pkgconfig"
+          sh pkg/build.sh "$PWD/out"
+      - name: Our tests
+        run: sh pkg/test.sh out
+      - name: Apple's against ours
+        run: sh pkg/compare-mac.sh out

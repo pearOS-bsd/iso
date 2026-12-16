@@ -1,0 +1,46 @@
+name: dmg
+on:
+  push:
+    paths: ['dmg/**', '.github/workflows/dmg.yml']
+  pull_request:
+    paths: ['dmg/**', '.github/workflows/dmg.yml']
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: sudo apt-get update -q && sudo apt-get install -y -q libicu-dev liblzma-dev libbz2-dev zlib1g-dev
+      - name: Build dmgtool and hdiutil
+        run: sh dmg/build.sh "$PWD/out"
+      - name: Every compression, written and read back
+        run: sh dmg/test.sh out
+  freebsd:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cross-platform-actions/action@v1.7.0
+        with:
+          operating_system: freebsd
+          architecture: x86-64
+          version: '14.5'
+          shell: sh
+          run: |
+            set -e
+            sudo pkg install -y icu >/dev/null
+            sh dmg/build.sh /tmp/dmg-out
+            sh dmg/test.sh /tmp/dmg-out
+  macos:
+    # hard gate since 2026-12-15 (run 49580533940: 24 same, 0 different)
+    # the same images to Apple's hdiutil and to ours, both directions (dmg/compare-mac.sh)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ours
+        run: |
+          brew install icu4c xz >/dev/null || brew install icu4c@77 xz >/dev/null || true
+          ICU="$(brew --prefix icu4c 2>/dev/null || ls -d /opt/homebrew/opt/icu4c* | head -1)"
+          export CPATH="$ICU/include:$(brew --prefix xz)/include" LIBRARY_PATH="$ICU/lib:$(brew --prefix xz)/lib"
+          sh dmg/build.sh "$PWD/out"
+      - name: Apple's against ours
+        run: DIAG=1 sh dmg/compare-mac.sh out

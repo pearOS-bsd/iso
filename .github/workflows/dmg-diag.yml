@@ -1,0 +1,12 @@
+name: dmg-diag
+on:
+  workflow_dispatch:
+  push:
+    paths: ['dmg/diag-udif.py', '.github/workflows/dmg-diag.yml']
+jobs:
+  macos:
+    # which field of ours does Apple's hdiutil reject: Apple's own image changed one field at a time
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 dmg/diag-udif.py
