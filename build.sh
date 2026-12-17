@@ -260,7 +260,10 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 	else echo "NOTE: machrun did not build (see $WORK/darwinator.log)"; grep -E "undefined symbol|cannot find|error:" "$WORK/darwinator.log" | sort | uniq -c | sort -rn | head -25; tail -4 "$WORK/darwinator.log"; ls -la /usr/local/lib/libobjc* /usr/local/GNUstep/System/Library/Libraries/libobjc* 2>&1 | head -6; fi
 	if [ -d "$SYSDIR/dev/acpica" ] && (cd "$WORK/darwinator" && make SYSDIR="$SYSDIR" clean >/dev/null 2>&1; make SYSDIR="$SYSDIR" >"$WORK/darwinator_ko.log" 2>&1); then
 		install -d "$ROOT/boot/modules" && install -m 555 "$WORK/darwinator/darwinator.ko" "$ROOT/boot/modules/darwinator.ko" && echo "darwinator.ko built against $SYSDIR"
-	else echo "NOTE: darwinator.ko not built (no kernel sources or it did not compile: see $WORK/darwinator_ko.log): only machrun runs Mach-O files"; fi
+	else echo "NOTE: darwinator.ko not built (no kernel sources or it did not compile: see $WORK/darwinator_ko.log): only machrun runs Mach-O files"
+		# ISO 35 shipped without the module (a compile error with the 14.5 sources) and every Mac program ran through machrun: the Cocoa Finder crashed in a loop.  With kernel sources present a failed module build stops the image (PEAR_ALLOW_NO_KO=1 overrides).
+		if [ -d "$SYSDIR/dev/acpica" ] && [ "${PEAR_ALLOW_NO_KO:-0}" != 1 ]; then echo "ERROR: darwinator.ko did not compile against $SYSDIR (see $WORK/darwinator_ko.log): the image would not run the Mac programs"; grep -E "error:" "$WORK/darwinator_ko.log" | head -10; exit 1; fi
+	fi
 	# System Integrity Protection (darwinator/rootless, docs/development/SIP.md), OFF by default: PEAR_SIP=1 puts the policy module, csrutil, mkrootless and rootless.conf in the image.  Nothing is loaded
 	# and nothing is marked: the image's boot configuration is not touched.  The owner turns it on from the recovery system ("csrutil enable [volume]": marks the files, writes the loader setting).
 	# Needs the sip-milestone branch of darwinator until it is merged: PEAR_DARWINATOR_REF=sip-milestone-2
