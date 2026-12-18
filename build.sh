@@ -464,6 +464,12 @@ if [ -f "$APPS_DIR/dock-cocoa/build-bsd.sh" ] && [ -d "${CCW:-}/apps" ]; then
 		install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$APPS_DIR/dock-cocoa/launchd/com.apple.Dock.agent.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the Mach launchd starts it as the console user, with its Mach services
 	else echo "NOTE: the Dock did not build (see $WORK/dock.log)"; tail -5 "$WORK/dock.log"; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 else echo "NOTE: the Dock not built (needs apps/dock-cocoa and the Control Center's build tree)"; fi
+# every other application of the apps repository (about a hundred Mach-O programs of docs/development/DEFAULT-APPS.md): iso/apps-loop.sh builds each one that has a bsd.manifest (apps/common/build-bsd-generic.sh,
+# clang + ld64.lld on the open header tree, no Mac) or a build-bsd.sh, puts it at the Mac's path of the application, registers the launchd jobs of helpers, and writes the list of what was built and what was not to
+# /usr/share/pearos/apps-built.txt.  One application that does not build is a line of that list, never the end of the image (NOTE as for the others).
+if [ -d "${CCW:-}/apps" ] && [ -f "$HERE/apps-loop.sh" ]; then
+	sh "$HERE/apps-loop.sh" "$CCW" "$WORK" "$ROOT" 2>&1 | tail -20 || echo "NOTE: apps-loop.sh failed: the applications of the apps repository are not in the image"
+else echo "NOTE: the applications of the apps repository are not built (needs apps/ and the Control Center's build tree)"; fi
 # lsd (github.com/pearOS-bsd/LaunchServices): the Launch Services database daemon (com.apple.lsd.mapdb), wire-compatible with the Mac's; rc.d/wsbsd_macstack starts it before every client
 if [ -f "$LS_DIR/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwinator" ]; then
 	LSW="$WORK/lsw"; rm -rf "$LSW"; mkdir -p "$LSW"; put "$LS_DIR" "$LSW/LaunchServices"; ln -s "$WORK/darwinator" "$LSW/darwinator"
