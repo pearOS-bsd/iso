@@ -230,7 +230,7 @@ m_retry()
 m_safe()
 {
 	echo
-	echo "   1) safe desktop: software compositor on the console framebuffer (no GPU driver), Mac stack off"
+	echo "   1) safe desktop (experimental): software compositor on the console framebuffer, Mac stack off"
 	echo "   2) plain text login on this console (alex / pear)"
 	echo "   0) back"
 	printf '  > '; read -r s
