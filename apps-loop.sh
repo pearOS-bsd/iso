@@ -57,10 +57,10 @@ for d in "$AP"/*/; do
 		continue
 	fi
 	O="$OUTD/$n"; mkdir -p "$O"; L="$LOGS/$n.log"
-	if [ -f "$d/bsd.manifest" ]; then sh "$AP/common/build-bsd-generic.sh" "$d" "$O" > "$L" 2>&1; rc=$?
-	elif [ -f "$d/build-bsd.sh" ]; then sh "$d/build-bsd.sh" "$O" > "$L" 2>&1; rc=$?
+	if [ -f "$d/build-bsd.sh" ]; then sh "$d/build-bsd.sh" "$O" > "$L" 2>&1; rc=$?
+	elif [ -f "$d/bsd.manifest" ]; then sh "$AP/common/build-bsd-generic.sh" "$d" "$O" > "$L" 2>&1; rc=$?
 	else echo "failed|$n|no build-bsd.sh and no bsd.manifest (build.sh needs a Mac)" >> "$LIST"; continue; fi
-	NAME=; EXE=; MACPATH=; MACNAME=; ROLE=app; [ -f "$d/bsd.manifest" ] && . "$d/bsd.manifest"
+	NAME=; EXE=; MACPATH=; MACNAME=; ROLE=app; MULTI=; [ -f "$d/bsd.manifest" ] && . "$d/bsd.manifest"
 	if [ -z "$NAME" ]; then    # an own build-bsd.sh: the first bundle it made
 		B=$(ls -d "$O"/*.app 2>/dev/null | head -1); NAME=$(basename "${B:-x.app}" .app); EXE=$(ls "$B/Contents/MacOS" 2>/dev/null | head -1)
 	fi
@@ -76,6 +76,10 @@ for d in "$AP"/*/; do
 		echo "built|$n|$PEARLIB/$NAME.app|launchd job $(cd "$d/launchd" && ls *.plist | tr '\n' ' ')" >> "$LIST"; continue
 	fi
 	[ -n "$MACPATH" ] || MACPATH=/Applications
+	if [ "$MULTI" = 1 ]; then    # one program that makes several bundles (the input method containers)
+		for b in "$O"/*.app; do bn=$(basename "$b" .app); install_bundle "$b" "$bn" "$MACPATH"; done
+		echo "built|$n|$MACPATH/*.app|$(ls -d "$O"/*.app | wc -l | tr -d ' ') bundles" >> "$LIST"; continue
+	fi
 	[ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ] && rm -rf "$ROOT$MACPATH/$MACNAME.app"
 	install_bundle "$B" "$NAME" "$MACPATH"
 	echo "built|$n|$MACPATH/$NAME.app|$ROLE" >> "$LIST"
