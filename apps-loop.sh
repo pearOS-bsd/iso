@@ -40,7 +40,7 @@ layouttool|-
 uitest|-
 common|-"
 first_error() {    # LOG: the line that says why it did not build
-	e=$(grep -m1 "fatal error:" "$1" 2>/dev/null); [ -n "$e" ] || e=$(grep -m1 "error:" "$1" 2>/dev/null); [ -n "$e" ] || e=$(grep -m1 "ERROR" "$1" 2>/dev/null); [ -n "$e" ] || e=$(tail -1 "$1" 2>/dev/null)
+	e=$(grep -m1 "file not found" "$1" 2>/dev/null); [ -n "$e" ] || e=$(grep "error:" "$1" 2>/dev/null | grep -v "too many errors" | head -1); [ -n "$e" ] || e=$(grep -m1 "ERROR" "$1" 2>/dev/null); [ -n "$e" ] || e=$(tail -1 "$1" 2>/dev/null)
 	echo "$e" | sed 's#/[^ :]*/apps/##; s/|/ /g' | cut -c1-200
 }
 install_bundle() {    # BUNDLE NAME DIR: copy the bundle into ROOT/DIR
@@ -52,8 +52,8 @@ for d in "$AP"/*/; do
 	if [ -n "$s" ]; then
 		w=${s#*|}
 		if [ "$w" = "-" ]; then echo "skipped|$n|not an application of the image" >> "$LIST"
-		elif [ -e "$ROOT$w" ] || [ -e "$w" ]; then echo "built|$n|$w|by its own section of build.sh" >> "$LIST"
-		else echo "failed|$n|its own section of build.sh did not put $w into the image" >> "$LIST"; fi
+		elif [ -e "$ROOT$w" ] || { case "$w" in /usr/local/bin/*) [ -e "$w" ] ;; *) false ;; esac; }; then echo "built|$n|$w|by its own section of build.sh" >> "$LIST"
+		else echo "absent|$n|$w is made by its own section of build.sh, which has not put it into this root" >> "$LIST"; fi
 		continue
 	fi
 	O="$OUTD/$n"; mkdir -p "$O"; L="$LOGS/$n.log"
