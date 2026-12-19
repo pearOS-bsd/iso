@@ -116,10 +116,13 @@ wsbsd_macdeps_start()
 	# unbound context became a full-screen window that took every click, windows could not be moved)
 	[ -f /usr/libexec/pearos/jobs/com.apple.Dock.agent.plist ] && rm -f /tmp/big/sl/LaunchAgents/com.apple.Dock.agent.plist
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
-	# /System/Applications: the image's bundles (the programs of apps-loop.sh: Contents/MacOS/...) with the disk's skeleton files (Info.plist, icons, asset catalogs) linked over them.  The old plain nullfs of the
+	# /System/Applications: the image's bundles (the programs of apps-loop.sh: Contents/MacOS/...) plus the disk's skeleton files (icons, asset catalogs, Info.plist of bundles the image does not have) linked in.  The old plain nullfs of the
 	# disk's directory HID every program of the image: the bundle of the disk has no Contents/MacOS, so the apps built on FreeBSD (AirPort Utility, Audio MIDI Setup, Automator, Pear Store ...) could not start (first run, 2026-12-19)
 	if [ -d /System/Volumes/System/Applications ]; then
-		mkdir -p /tmp/big/apps && cp -a /System/Applications/. /tmp/big/apps/ && link_files /System/Volumes/System/Applications /tmp/big/apps && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
+		# a file the image has stays the image's (our Info.plist: the Mac's Automator Info.plist names NSDocumentClass AMDocument, and NSDocumentController answers "No document could be created"): the disk only adds what is missing
+		mkdir -p /tmp/big/apps && cp -a /System/Applications/. /tmp/big/apps/ && ( cd /System/Volumes/System/Applications && find . -type f ) | sed "s,^\./,," | while read -r f; do
+			[ -e "/tmp/big/apps/$f" ] || { mkdir -p "/tmp/big/apps/${f%/*}" && ln -sf "/System/Volumes/System/Applications/$f" "/tmp/big/apps/$f"; }
+		done && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
 			|| mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
 	fi
 	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
