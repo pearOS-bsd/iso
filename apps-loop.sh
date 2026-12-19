@@ -31,7 +31,6 @@ screencapture|/usr/sbin/screencapture
 spotlight-cocoa|$PEARLIB/Spotlight.app
 systemuiserver-cocoa|$PEARLIB/SystemUIServer.app
 windowmanager-cocoa|$PEARLIB/WindowManager.app
-ksa|/usr/local/bin/KeyboardSetupAssistant-gnustep
 loginwindow|/usr/local/bin/loginwindow-gnustep
 topbar|/usr/local/bin/TopBar-gnustep
 layouttool|-
