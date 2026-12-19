@@ -388,7 +388,7 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 	IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") && CORETEXT_DIR=$(pear_repo CoreText "$CORETEXT_DIR") || true
 	put "$APPS_DIR" "$CCW/apps"
 	SECURITY_DIR=$(pear_repo Security "$SECURITY_DIR") || SECURITY_DIR=""	# its upstream/ headers are the Security framework headers of the Mach-O apps (apps/common/build-bsd-upstream.sh)
-	for l in "IOKit:$IOKIT_DIR" "Security:$SECURITY_DIR" "CoreText:$CORETEXT_DIR" "SDK:$SDK_DIR" "QuartzCore:$QC_DIR" "SkyLight:$SKYLIGHT_DIR" "darwinator:$WORK/darwinator"; do [ -d "${l#*:}" ] && ln -s "${l#*:}" "$CCW/${l%%:*}"; done
+	for l in "IOKit:$IOKIT_DIR" "Security:$SECURITY_DIR" "CoreText:$CORETEXT_DIR" "SDK:$SDK_DIR" "QuartzCore:$QC_DIR" "SkyLight:$SKYLIGHT_DIR" "LaunchServices:$LS_DIR" "darwinator:$WORK/darwinator"; do [ -d "${l#*:}" ] && ln -s "${l#*:}" "$CCW/${l%%:*}"; done
 	if SDK_WORK="$WORK/oss" sh "$CCW/apps/controlcenter-cocoa/build-bsd.sh" "$WORK/cc-out" >"$WORK/cc.log" 2>&1 && [ -x "$WORK/cc-out/ControlCenter.app/Contents/MacOS/ControlCenter" ]; then
 		install -d "$ROOT/usr/libexec/pearos"; rm -rf "$ROOT/usr/libexec/pearos/ControlCenter.app"; cp -R "$WORK/cc-out/ControlCenter.app" "$ROOT/usr/libexec/pearos/ControlCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCSRC/launchd/com.apple.controlcenter.plist" "$ROOT/usr/libexec/pearos/jobs/";	# the Mach launchd runs it as the job com.apple.controlcenter with its MachServices (the status items of other applications wait in com.apple.controlcenter.statusitems)
 		 echo "ControlCenter built"

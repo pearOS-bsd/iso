@@ -141,6 +141,8 @@ wsbsd_macdeps_start()
 	if [ -d /System/Volumes/System/Applications ]; then
 		# a file the image has stays the image's (our Info.plist: the Mac's Automator Info.plist names NSDocumentClass AMDocument, and NSDocumentController answers "No document could be created"): the disk only adds what is missing
 		mkdir -p /tmp/big/apps && cp -a /System/Applications/. /tmp/big/apps/ && ( cd /System/Volumes/System/Applications && find . -type f ) | sed "s,^\./,," | while read -r f; do
+			# the Mac's bundle of a name that one of ours replaces (FaceTime -> FakeTime, Games -> Pames, App Store -> Pear Store: apps-loop.sh lists them) does not come back as a skeleton without a program
+			[ -f /usr/share/pearos/apps-replaced.txt ] && grep -q -x -F "${f%%/*}" /usr/share/pearos/apps-replaced.txt && continue
 			[ -e "/tmp/big/apps/$f" ] || { mkdir -p "/tmp/big/apps/${f%/*}" && ln -sf "/System/Volumes/System/Applications/$f" "/tmp/big/apps/$f"; }
 		done && fix_app_icons && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
 			|| mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications

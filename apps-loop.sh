@@ -16,7 +16,7 @@ TREE="${1:?tree with apps/}"; WORK="${2:?work directory}"; ROOT="${3:?image root
 HERE="$(cd "$(dirname "$0")" && pwd)"
 AP="$TREE/apps"; LW="$WORK/apps-loop"; LOGS="$LW/logs"; OUTD="$LW/out"; LIST="$LW/list.txt"
 export SDK_WORK="${SDK_WORK:-$WORK/oss}"; export BSD_SHARED="$LW/shared"
-mkdir -p "$LOGS" "$OUTD" "$ROOT/usr/share/pearos"; : > "$LIST"
+mkdir -p "$LOGS" "$OUTD" "$ROOT/usr/share/pearos"; : > "$LIST"; rm -f "$LW/replaced.txt"
 [ -d "$AP" ] || { echo "NOTE: apps-loop: no $AP"; exit 0; }
 [ -d "$SDK_WORK/sdk" ] || { echo "NOTE: apps-loop: no open SDK at $SDK_WORK (dyld/tools/sdk/build-open-sdk.sh): no application built"; exit 0; }
 PEARLIB=/usr/libexec/pearos
@@ -28,7 +28,6 @@ launchers|/System/Applications/Apps.app
 notificationcenter-cocoa|$PEARLIB/NotificationCenter.app
 preview-cocoa|/Applications/Preview.app
 screencapture|/usr/sbin/screencapture
-settings-cocoa|$PEARLIB/Settings.app
 spotlight-cocoa|$PEARLIB/Spotlight.app
 systemuiserver-cocoa|$PEARLIB/SystemUIServer.app
 windowmanager-cocoa|$PEARLIB/WindowManager.app
@@ -80,12 +79,13 @@ for d in "$AP"/*/; do
 		for b in "$O"/*.app; do bn=$(basename "$b" .app); mkdir -p "$ROOT$MACPATH/$bn.app"; cp -R "$b/." "$ROOT$MACPATH/$bn.app/"; done
 		echo "built|$n|$MACPATH/*.app|$(ls -d "$O"/*.app | wc -l | tr -d ' ') bundles" >> "$LIST"; continue
 	fi
-	[ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ] && rm -rf "$ROOT$MACPATH/$MACNAME.app"
+	if [ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ]; then rm -rf "$ROOT$MACPATH/$MACNAME.app"; [ "$MACPATH" = /System/Applications ] && echo "$MACNAME.app" >> "$LW/replaced.txt"; fi    # wsbsd_macdeps must not add the Mac's skeleton of that name again at boot
 	install_bundle "$B" "$NAME" "$MACPATH"
 	echo "built|$n|$MACPATH/$NAME.app|$ROLE" >> "$LIST"
 done
 OK=$(grep -c '^built|' "$LIST"); NO=$(grep -c '^failed|' "$LIST")
 { echo "# applications of the apps repository in this image (iso/apps-loop.sh): state|apps directory|where in the image or why it did not build|note"; echo "# built $OK, failed $NO ($(date -u +%Y-%m-%dT%H:%M:%SZ))"; cat "$LIST"; } > "$ROOT/usr/share/pearos/apps-built.txt"
 cp "$ROOT/usr/share/pearos/apps-built.txt" "$LW/apps-built.txt"
+[ -f "$LW/replaced.txt" ] && sort -u "$LW/replaced.txt" > "$ROOT/usr/share/pearos/apps-replaced.txt"
 echo "apps-loop: $OK applications built, $NO did not (the list: /usr/share/pearos/apps-built.txt)"
 exit 0
