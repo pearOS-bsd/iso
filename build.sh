@@ -430,6 +430,11 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
 		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
 		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built (SDK ${FC_SDK:-26.0})"
+		# the launchers section above put the Finder's place openers (Open-Computer ... at Finder.app/Contents/Applications, as on the Mac) into the old Finder.app: the rm -rf just before took
+		# them away (ISO 46 had no Finder.app/Contents/Applications), so they are copied again into the new bundle
+		if [ -d "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" ]; then
+			cp -R "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" "$ROOT/System/Library/CoreServices/Finder.app/Contents/Applications" && echo "Finder place openers installed"
+		else echo "NOTE: no Finder place openers in $WORK/ln-out (the launchers did not build)"; fi
 	else echo "ERROR: the Cocoa Finder did not build (see $WORK/fc.log); the image has no other Finder"; tail -15 "$WORK/fc.log" 2>/dev/null; exit 1; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
