@@ -1,6 +1,6 @@
 #!/bin/sh
 # PROVIDE: wsbsd_macstack
-# REQUIRE: macdesktop wsbsd_launchd
+# REQUIRE: macdesktop wsbsd_launchd wsbsd_macdeps
 # KEYWORD: nojail shutdown
 # The Mach side of the desktop for the programs of the Mac, and our Control Center on it (github.com/pearOS-bsd/apps, controlcenter-cocoa).  Only when the Mac's frameworks are there (kern.darwinator.dyld=1: the owner's
 # dyld cache mounted) and the image carries the daemons (built by iso/build.sh into /usr/libexec/pearos): launchd is started again with the stand-ins that SkyLight's clients talk to (notifyd; wsbridge = the front of the

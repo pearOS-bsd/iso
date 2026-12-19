@@ -1,7 +1,7 @@
 #!/bin/sh
 # PROVIDE: wsbsd_macdeps
 # REQUIRE: mountcritlocal wsbsd_machrun
-# BEFORE: wsbsd_launchd wsbsd_macstack macdesktop
+# BEFORE: wsbsd_launchd wsbsd_macstack macdesktop LOGIN
 # KEYWORD: nojail
 # The owner's Mac files (never part of the image): the disk labelled MACCACHE (made by macdeps from the owner's own Mac: the dyld shared cache under Preboot/Cryptexes/OS/System/Library/dyld and, at the
 # root, `dyld` (the thin x86_64 slice of the Mac's /usr/lib/dyld), `cfprefsd` and Fonts/).  When the disk is attached: it is mounted read-only on /System/Volumes, /System/Library gets the `dyld` link to the cache and /usr/lib the
@@ -25,7 +25,7 @@ link_files()
 # plist_key FILE KEY: the string value of a top-level key of an XML plist (the disk's files have the value on the next line)
 plist_key()
 {
-	tr -d '\n\t' < "$1" | sed -n "s,.*<key>$2</key> *<string>\([^<]*\)</string>.*,\1,p" | head -1
+	tr -d '\n\t' < "$1" | sed -n "s,.*<key>$2</key> *<string>\([^<]*\)</string>.*,\1,p" | { read -r v; echo "$v"; }	# (read, not head: one process less per key, fix_app_icons asks four per bundle)
 }
 # the bundles of /tmp/big/apps keep the image's Info.plist, but the icon the Mac's plist names (CFBundleIconFile / CFBundleIconName: Mail's is ApplicationIcon, Contacts' is Contacts) is what the
 # Assets.car and the icns files of the disk hold: where the image's bundle has no file of the name its own plist gives, the disk's two keys are put into the image's plist (without them the Dock draws the blank placeholder)
@@ -42,8 +42,15 @@ fix_app_icons()
 	return 0
 }
 
+# mdlog LABEL: the seconds since the start of this script, in /var/log/wsbsd_macdeps.log (where the minutes of a boot with the 7 GB cache disk go)
+mdlog()
+{
+	echo "$(( $(date +%s) - ${MD_T0:-0} )) $1" >> /var/log/wsbsd_macdeps.log
+}
+
 wsbsd_macdeps_start()
 {
+	MD_T0=$(date +%s); mdlog start
 	D=/dev/msdosfs/MACCACHE
 	[ -e $D ] || return 0
 	kldstat -q -m darwinator || kldload darwinator 2>/dev/null || return 0
@@ -51,8 +58,9 @@ wsbsd_macdeps_start()
 	mount | grep -q " /System/Volumes " || mount -t msdosfs -o ro $D /System/Volumes || return 0
 	[ -f /System/Volumes/dyld ] && [ -d /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld ] || { echo "wsbsd_macdeps: the cache disk has no dyld or no shared cache"; return 0; }
 	mkdir -p /tmp/big && mount -t tmpfs -o size=900m tmpfs /tmp/big || return 0
-	mkdir -p /tmp/big/sl /tmp/big/ul
+	mkdir -p /tmp/big/sl /tmp/big/ul; mdlog tmpfs
 	cp -a /System/Library/. /tmp/big/sl/ && cp -a /usr/lib/. /tmp/big/ul/ || return 0
+	mdlog copied
 	ln -sf /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld /tmp/big/sl/dyld
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
@@ -66,7 +74,7 @@ wsbsd_macdeps_start()
 	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
 	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
 	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
-	for k in "Keyboard Layouts" CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
+	for k in "Keyboard Layouts" CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins CoreServices/Finder.app/Contents/Resources/MyLibraries; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
 		[ -d "/System/Volumes/System/Library/$k" ] || continue
 		link_files "/System/Volumes/System/Library/$k" "/tmp/big/sl/$k"
 	done
@@ -84,6 +92,7 @@ wsbsd_macdeps_start()
 	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
 	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
 	# (links to the read-only disk, not copies: QuartzCore's default.metallib alone is 153 MB and the tmpfs holds the whole of /System/Library)
+	mdlog links1
 	for k in Frameworks PrivateFrameworks; do
 		[ -d /System/Volumes/System/Library/$k ] || continue
 		( cd /System/Volumes/System/Library/$k && find . -type f ) | sed "s,^\./,," | while read -r f; do
@@ -135,6 +144,11 @@ wsbsd_macdeps_start()
 	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, rc.d/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
 	# unbound context became a full-screen window that took every click, windows could not be moved)
 	[ -f /usr/libexec/pearos/jobs/com.apple.Dock.agent.plist ] && rm -f /tmp/big/sl/LaunchAgents/com.apple.Dock.agent.plist
+	# the open / save panel's view service: launchd of d refuses a program under AppKit.framework/.../XPCServices (the executable there is a link into the cache disk), so the bundle is copied to a real
+	# directory (350 KB) that the job com.apple.appkit.xpc.openAndSavePanelService names (d/darwin/appkit-xpc)
+	X=/System/Volumes/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc
+	[ -d "$X" ] && mkdir -p /tmp/big/appkit-xpc && cp -R "$X" /tmp/big/appkit-xpc/
+	mdlog frameworks
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
 	# /System/Applications: the image's bundles (the programs of apps-loop.sh: Contents/MacOS/...) plus the disk's skeleton files (icons, asset catalogs, Info.plist of bundles the image does not have) linked in.  The old plain nullfs of the
 	# disk's directory HID every program of the image: the bundle of the disk has no Contents/MacOS, so the apps built on FreeBSD (AirPort Utility, Audio MIDI Setup, Automator, Pear Store ...) could not start (first run, 2026-12-19)
@@ -160,6 +174,7 @@ wsbsd_macdeps_start()
 			echo "wsbsd_macdeps: pearOS' dyld failed the check (/var/log/dyldcheck.log): using the Mac's"
 		fi
 	fi
+	mdlog done
 	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
 }
 load_rc_config $name
