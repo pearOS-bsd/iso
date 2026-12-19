@@ -22,6 +22,26 @@ link_files()
 	done
 }
 
+# plist_key FILE KEY: the string value of a top-level key of an XML plist (the disk's files have the value on the next line)
+plist_key()
+{
+	tr -d '\n\t' < "$1" | sed -n "s,.*<key>$2</key> *<string>\([^<]*\)</string>.*,\1,p" | head -1
+}
+# the bundles of /tmp/big/apps keep the image's Info.plist, but the icon the Mac's plist names (CFBundleIconFile / CFBundleIconName: Mail's is ApplicationIcon, Contacts' is Contacts) is what the
+# Assets.car and the icns files of the disk hold: where the image's bundle has no file of the name its own plist gives, the disk's two keys are put into the image's plist (without them the Dock draws the blank placeholder)
+fix_app_icons()
+{
+	( cd /tmp/big/apps && find . -maxdepth 3 -name '*.app' -type d ) | sed "s,^\./,," | while read -r b; do
+		o="/tmp/big/apps/$b/Contents/Info.plist"; d="/System/Volumes/System/Applications/$b/Contents/Info.plist"
+		[ -f "$o" ] && [ ! -L "$o" ] && [ -f "$d" ] || continue
+		oi=$(plist_key "$o" CFBundleIconFile); [ -n "$oi" ] && { [ -e "/tmp/big/apps/$b/Contents/Resources/$oi.icns" ] || [ -e "/tmp/big/apps/$b/Contents/Resources/$oi" ]; } && continue
+		f=$(plist_key "$d" CFBundleIconFile); n=$(plist_key "$d" CFBundleIconName); [ -n "$f$n" ] || continue
+		sed -i '' -e '/CFBundleIconFile/d' -e '/CFBundleIconName/d' "$o"
+		sed -i '' -e "1,/<dict>/s,<dict>,<dict><key>CFBundleIconFile</key><string>${f:-$n}</string><key>CFBundleIconName</key><string>${n:-$f}</string>," "$o"
+	done
+	return 0
+}
+
 wsbsd_macdeps_start()
 {
 	D=/dev/msdosfs/MACCACHE
@@ -122,7 +142,7 @@ wsbsd_macdeps_start()
 		# a file the image has stays the image's (our Info.plist: the Mac's Automator Info.plist names NSDocumentClass AMDocument, and NSDocumentController answers "No document could be created"): the disk only adds what is missing
 		mkdir -p /tmp/big/apps && cp -a /System/Applications/. /tmp/big/apps/ && ( cd /System/Volumes/System/Applications && find . -type f ) | sed "s,^\./,," | while read -r f; do
 			[ -e "/tmp/big/apps/$f" ] || { mkdir -p "/tmp/big/apps/${f%/*}" && ln -sf "/System/Volumes/System/Applications/$f" "/tmp/big/apps/$f"; }
-		done && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
+		done && fix_app_icons && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
 			|| mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
 	fi
 	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
