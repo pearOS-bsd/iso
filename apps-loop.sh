@@ -32,7 +32,6 @@ settings-cocoa|$PEARLIB/Settings.app
 spotlight-cocoa|$PEARLIB/Spotlight.app
 systemuiserver-cocoa|$PEARLIB/SystemUIServer.app
 windowmanager-cocoa|$PEARLIB/WindowManager.app
-textedit|/usr/local/bin/TextEdit-gnustep
 ksa|/usr/local/bin/KeyboardSetupAssistant-gnustep
 loginwindow|/usr/local/bin/loginwindow-gnustep
 topbar|/usr/local/bin/TopBar-gnustep
