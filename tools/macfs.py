@@ -63,10 +63,13 @@ def skeleton(root, manifest):
 def write_plist(path, name, kind, version):
     if os.path.exists(path): return
     ident = "com.apple." + name.replace(" ", "")
+    # the bundles whose program components.json puts in: they need to name it (the Mac's bundle executable is the bundle name without spaces) and their icon
+    extra = ""
+    if kind == "APPL" and name in ("KeyboardSetupAssistant",): extra = '\t<key>CFBundleExecutable</key>\n\t<string>%s</string>\n\t<key>CFBundleIconFile</key>\n\t<string>%s</string>\n' % (name, name)
     with open(path, "w") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n'
                 '\t<key>CFBundleIdentifier</key>\n\t<string>%s</string>\n\t<key>CFBundleName</key>\n\t<string>%s</string>\n\t<key>CFBundlePackageType</key>\n\t<string>%s</string>\n'
-                '\t<key>CFBundleVersion</key>\n\t<string>%s</string>\n</dict>\n</plist>\n' % (ident, name, kind, version))
+                '%s\t<key>CFBundleVersion</key>\n\t<string>%s</string>\n</dict>\n</plist>\n' % (ident, name, kind, extra, version))
 
 def copy_real(src, dst):
     if os.path.isdir(src) and not os.path.islink(src):
