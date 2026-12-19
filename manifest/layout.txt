@@ -6,6 +6,8 @@ d 755 /.resolve
 d 755 /.vol
 d 775 /Applications
 d 755 /Library
+d 755 /Library/Containers
+d 755 /Library/Group Containers
 d 755 /System
 f 644 /System/.localized
 d 755 /System/Applications
