@@ -77,7 +77,8 @@ for d in "$AP"/*/; do
 	fi
 	[ -n "$MACPATH" ] || MACPATH=/Applications
 	if [ "$MULTI" = 1 ]; then    # one program that makes several bundles (the input method containers)
-		for b in "$O"/*.app; do bn=$(basename "$b" .app); install_bundle "$b" "$bn" "$MACPATH"; done
+		# merged into the bundle that is already there: HanjaTool (hanjatool, built first) lives inside KoreanIM.app/Contents/PlugIns, and install_bundle's rm -rf wiped it
+		for b in "$O"/*.app; do bn=$(basename "$b" .app); mkdir -p "$ROOT$MACPATH/$bn.app"; cp -R "$b/." "$ROOT$MACPATH/$bn.app/"; done
 		echo "built|$n|$MACPATH/*.app|$(ls -d "$O"/*.app | wc -l | tr -d ' ') bundles" >> "$LIST"; continue
 	fi
 	[ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ] && rm -rf "$ROOT$MACPATH/$MACNAME.app"
