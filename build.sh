@@ -519,6 +519,9 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_blueto
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_gpu" "$ROOT/$d/rc.d/wsbsd_gpu"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_sound" "$ROOT/$d/rc.d/wsbsd_sound"; done	# the default sound card: the analog one rather than HDMI
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_ssh" "$ROOT/$d/rc.d/wsbsd_ssh"; done
+# the rescue watchdog (docs/development/RESCUE.md): base system only, needs no cache disk; the same file is the command pearos-rescue (trigger | status | logs)
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_rescue" "$ROOT/$d/rc.d/wsbsd_rescue"; done
+install -d "$ROOT/usr/sbin" && install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_rescue" "$ROOT/usr/sbin/pearos-rescue"
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-airportd" "$ROOT/$d/rc.d/airportd"; install -m 755 "$HERE/overlay/etc-rc.d-usernoted" "$ROOT/$d/rc.d/usernoted"; done
 # no text login on the screen: the window server owns it (the serial console keeps its login)
 for d in etc private/etc; do sed -i '' -E 's/^(ttyv[0-9a-f]+[[:space:]].*[[:space:]])(onifexists|on)([[:space:]]|$)/\1off\3/' "$ROOT/$d/ttys"; done
