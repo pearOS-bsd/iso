@@ -62,7 +62,14 @@ wsbsd_macdeps_start()
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
 	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
-	[ -d /System/Volumes/System/Library/FeatureFlags ] && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/	# the Mac's feature flags (macdeps/feature-flags.sh): os_feature_enabled reads them
+	[ -d /System/Volumes/System/Library/FeatureFlags ] && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/
+	# input methods (d/darwin/inputmethodkit, docs INPUT-METHODS.md; macdeps/system-resources.sh): TIS builds its list of input sources from the system cache (without the two files only the keyboard layouts are listed, no input method),
+	# and HIToolbox takes the modern IMK client path only when the plist of the IMK launch agent and its program exist (isLaunchdOption: fileExistsAtPath of both); the per-user launchd then starts the agent from that plist
+	if [ -d /System/Volumes/System/Library/Caches ]; then
+		mkdir -p /tmp/big/sl/Caches
+		for f in /System/Volumes/System/Library/Caches/com.apple.IntlDataCache.le /System/Volumes/System/Library/Caches/com.apple.IntlDataCache.le.kbdx; do [ -f "$f" ] && cp "$f" /tmp/big/sl/Caches/; done
+	fi
+	[ -f /System/Volumes/System/Library/LaunchAgents/com.apple.imklaunchagent.plist ] && mkdir -p /tmp/big/sl/LaunchAgents && cp /System/Volumes/System/Library/LaunchAgents/com.apple.imklaunchagent.plist /tmp/big/sl/LaunchAgents/	# the Mac's feature flags (macdeps/feature-flags.sh): os_feature_enabled reads them
 	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
 	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
 	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
