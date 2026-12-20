@@ -339,6 +339,15 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DI
 		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
 	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
 else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
+# trustd (github.com/pearOS-bsd/Security: Apple's trust daemon, upstream/apple-Security, built unmodified): /usr/libexec/trustd, the system anchors
+# (/System/Library/Security/Certificates.bundle) and the jobs com.apple.trustd + com.apple.trustd.agent in /usr/libexec/pearos/jobs, which wsbsd_macstack loads
+# into the launchd of d (on demand: the Mach Security.framework asks for com.apple.trustd).  Needs dyld's build tree (header tree in $WORK/oss) and llvm21.
+SEC_DIR=$(pear_repo Security "$SECURITY_DIR") || SEC_DIR=""
+if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -x /usr/local/llvm21/bin/ld64.lld ]; then
+	if SDK_WORK="$WORK/oss" PATH="/usr/local/llvm21/bin:$PATH" sh "$SEC_DIR/build.sh" "$WORK/sec-out" >"$WORK/sec.log" 2>&1 && [ -x "$WORK/sec-out/trustd" ] && sh "$SEC_DIR/install.sh" "$WORK/sec-out" "$ROOT" >>"$WORK/sec.log" 2>&1; then
+		echo "trustd built ($(ls "$ROOT/System/Library/Security/Certificates.bundle/Contents/Resources/Anchors" | wc -l | tr -d ' ') anchors)"
+	else echo "NOTE: trustd did not build (see $WORK/sec.log): the Mac's Security.framework answers -26276 to SecTrustEvaluate"; tail -5 "$WORK/sec.log"; fi
+else echo "NOTE: trustd not built (needs the Security repository, dyld's build tree and llvm21)"; fi
 # com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 	if (cd "$D_DIR/darwin/launchd" && make clean >/dev/null 2>&1; make >"$WORK/launchd.log" 2>&1); then
