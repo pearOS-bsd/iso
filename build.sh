@@ -343,7 +343,10 @@ else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and Syste
 # launchd job in /usr/libexec/pearos/jobs, which wsbsd_macstack loads into the launchd of d (the Mach Security.framework asks for the services by name):
 #   trustd     /usr/libexec/trustd   com.apple.trustd, com.apple.trustd.agent   the system anchors in /System/Library/Security/Certificates.bundle
 #   secd       /usr/libexec/secd     com.apple.secd (com.apple.securityd.xpc ...)  the data protection keychain (SecItem*), a job of the console user, started on demand
-#   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains
+#   securityd_system /usr/libexec/securityd_system  com.apple.securityd.system (com.apple.securityd.systemkeychain)  the system keychain, root, on demand
+#   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains, keybags, SystemKeys
+#   authd      /usr/libexec/authd    com.apple.authd  the authorization database (/var/db/auth.db from /System/Library/Security/authorization.plist), root, on demand
+#   KeychainStasher /usr/libexec/KeychainStasher  com.apple.security.KeychainStasher, the agent that holds the stashed keychain master key, a job of the console user
 # Needs dyld's build tree (header tree in $WORK/oss) and llvm21; securityd also needs the IOKit repository (IOKitUser's power headers) and a few more open source trees (fetch-sources.sh).
 SEC_DIR=$(pear_repo Security "$SECURITY_DIR") || SEC_DIR=""
 if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -x /usr/local/llvm21/bin/ld64.lld ]; then
@@ -351,6 +354,11 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 	if env $SECENV sh "$SEC_DIR/build.sh" "$WORK/sec-out" >"$WORK/sec.log" 2>&1 && [ -x "$WORK/sec-out/trustd" ]; then
 		# secd links against the objects build.sh made; it is optional (an image without it keeps the Mac's -25291 for SecItem*)
 		env $SECENV sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd.log" 2>&1 && [ -x "$WORK/sec-out/secd" ] && echo "secd built" || { echo "NOTE: secd did not build (see $WORK/secd.log): SecItemAdd answers -25291 (no com.apple.securityd.xpc)"; tail -5 "$WORK/secd.log"; }
+		# authd (Apple's authorization daemon, com.apple.authd, root, on demand): AuthorizationCreate / CopyRights of Security.framework and secinitd's file operations ask it; without it every client gets -60008
+		env $SECENV sh "$SEC_DIR/build-authd.sh" "$WORK/sec-out" >"$WORK/authd.log" 2>&1 && [ -x "$WORK/sec-out/authd" ] && echo "authd built" || { echo "NOTE: authd did not build (see $WORK/authd.log): Authorization* calls fail (no com.apple.authd)"; tail -5 "$WORK/authd.log"; }
+		env $SECENV SYSTEM=1 sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd-system.log" 2>&1 && [ -x "$WORK/sec-out/securityd_system" ] && echo "securityd_system built" || { echo "NOTE: securityd_system did not build (see $WORK/secd-system.log): the system keychain has no daemon"; tail -5 "$WORK/secd-system.log"; }
+		# the keychain stasher agent (/usr/libexec/KeychainStasher) and Apple's client side for securityd (sec-out/stasher-iface.o, linked by securityd/build.sh when it is there)
+		env $SECENV sh "$SEC_DIR/build-stasher.sh" "$WORK/sec-out" >"$WORK/stasher.log" 2>&1 && [ -x "$WORK/sec-out/KeychainStasher" ] && echo "KeychainStasher built" || { echo "NOTE: the keychain stasher did not build (see $WORK/stasher.log): securityd answers -36 for the stash calls"; tail -5 "$WORK/stasher.log"; }
 		if [ -n "$IOKIT_DIR" ] && [ -d "$IOKIT_DIR/upstream/IOKitUser" ] && env $SECENV sh "$SEC_DIR/securityd/fetch-sources.sh" "$WORK/oss" >"$WORK/securityd.log" 2>&1 \
 			&& env $SECENV IOKITUSER="$IOKIT_DIR/upstream/IOKitUser" sh "$SEC_DIR/securityd/build.sh" "$WORK/sec-out/securityd-out" >>"$WORK/securityd.log" 2>&1 && [ -x "$WORK/sec-out/securityd-out/securityd" ]; then echo "securityd built"
 		else echo "NOTE: securityd did not build (see $WORK/securityd.log): the file keychains (SecKeychain*) have no daemon"; tail -5 "$WORK/securityd.log" 2>/dev/null; fi
@@ -374,10 +382,10 @@ else echo "NOTE: launchd not built (no ld64.lld or no darwin/launchd in the d re
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 	if sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then
 		install -d "$ROOT/usr/libexec/pearos"
-		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd mdnsresponder/out/mdnsresponder; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
+		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd mdnsresponder/out/mdnsresponder secinitd/out/secinitd containermanagerd/out/containermanagerd; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
-		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
+		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
 		for n in usernoted appleeventsd analyticsd filecoordinationd csnameddatad dmd useractivityd uninstalld pbs mediaremoted; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built"; done	# the other services the Dock looks up at start (research/docs/DOCK-SERVICES-2.md): jobs of the Mach launchd, started on demand (usernoted at load)
 		# coreservicesd of pearOS (d/darwin/coreservicesd, the CarbonCore server): installed with its job kept outside jobs/ (the Mac's job of the same label comes from the LaunchServices repository);
 		# rc.d/wsbsd_macstack picks one by wsbsd_coreservicesd_enable (docs development/CACHE-FREE.md item 4)
@@ -563,6 +571,20 @@ pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _cor
 pw -R "$ROOT" groupshow _trustd >/dev/null 2>&1 || pw -R "$ROOT" groupadd _trustd -g 282
 pw -R "$ROOT" usershow _trustd >/dev/null 2>&1 || pw -R "$ROOT" useradd _trustd -u 282 -g 282 -c trustd -d /var/empty -s /usr/bin/false
 [ -x "$ROOT/usr/libexec/trustd" ] && [ -f "$SEC_DIR/tests/install-check.sh" ] && { sh "$SEC_DIR/tests/install-check.sh" "$ROOT" | grep -v "^ok" || true; }	# also secd and securityd, when they were built	# prints only what is wrong
+# the accounts of Spotlight, with the Mac's names, ids, shells and homes (read on the Mac VM 26.7.2 with id and dscl: _mds_stores 308 "Spotlight File Metadata Index Daemon", _spotlight 89 "Spotlight", home /var/empty, shell /usr/bin/false); docs/development/MDS.md
+pw -R "$ROOT" groupshow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" groupadd _mds_stores -g 308
+pw -R "$ROOT" usershow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" useradd _mds_stores -u 308 -g 308 -c "Spotlight File Metadata Index Daemon" -d /var/empty -s /usr/bin/false
+pw -R "$ROOT" groupshow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" groupadd _spotlight -g 89
+pw -R "$ROOT" usershow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" useradd _spotlight -u 89 -g 89 -c Spotlight -d /var/empty -s /usr/bin/false
+# Code signatures: darwinator answers csops(CS_OPS_ENTITLEMENTS_BLOB / DER / IDENTITY) from the signature of the program's file, and the daemons that check a peer (trustd, secd,
+# securityd, containermanagerd, secinitd ...) ask for the entitlements.  tools/pcodesign.py signs ad hoc with the entitlements that Apple's own program of that name has
+# (entitlements/<name>.plist, the values read from macOS 26.7.2) and is byte identical with the Mac's codesign (tests/pcodesign-check.sh).  Programs without a file there stay unsigned.
+for n in $(ls "$HERE/entitlements" 2>/dev/null | sed 's/\.plist$//'); do
+	for f in "$ROOT/usr/libexec/$n" "$ROOT/usr/sbin/$n" "$ROOT/usr/libexec/pearos/$n"; do
+		[ -f "$f" ] && [ ! -L "$f" ] || continue
+		python3 "$HERE/tools/pcodesign.py" -e "$HERE/entitlements/$n.plist" -i "com.apple.$n" "$f" >/dev/null 2>"$WORK/pcodesign-$n.log" && echo "signed $f with the entitlements of $n" || echo "NOTE: $f was not signed (see $WORK/pcodesign-$n.log)"
+	done
+done
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
@@ -580,18 +602,38 @@ for d in etc private/etc; do cp "$ROOT/usr/share/zoneinfo/UTC" "$ROOT/$d/localti
 for need in "$ROOT/usr/local/share/icu" "$ROOT/etc/localtime" "$ROOT/usr/local/lib/libicudata.so.76"; do [ -e "$need" ] || { echo "image check failed, missing: $need"; exit 1; }; done
 grep -E '^ttyv0' "$ROOT/etc/ttys" | grep -qE '[[:space:]]off([[:space:]]|$)' || { echo "image check failed: ttyv0 still has a getty"; grep -E '^ttyv0' "$ROOT/etc/ttys"; exit 1; }
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
-# the data of /usr/share that the Mac's libraries read (ICU's break iterators and collation: icudt*.dat, CoreNLP's language identifier: langid.inv; without them Spotlight
-# aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
-# directories become links to it (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image)
-for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
-# ICU_DATA_OURS=1: ICU's data file is ours (thirdparty/icu, built from Apple's open ICU source by CI, release icu-78.1), a real directory in the image, not
-# Apple's file on the cache disk.  ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it.
-if [ -n "${ICU_DATA_OURS:-}" ]; then
+# the data of /usr/share that the Mac's libraries read: ICU's data (icudt*.dat: break iterators, collation, time zone rules; icutzformat.txt) and CoreNLP's language identifier
+# (langid.inv; without it Spotlight aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed).  The skeleton's empty directories become links to
+# the cache disk (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image).
+# ICU_DATA=own (the default): ICU's data is ours, a real directory in the image: thirdparty/icu builds it from Apple's open ICU source (release icu-78.1, checked item by item
+# against Apple's file in thirdparty/icu/tests/datcompare.py).  ICU_DATA=mac: the owner's Mac file from the cache disk (macdeps/system-resources.sh ICU_FROM_MAC=1), for comparing.
+# ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it (the SHA-256 of icudt78l.dat is checked either way: the build is reproducible).
+ICU_DATA="${ICU_DATA:-own}"
+ICU_DAT_SHA256=c68203a5b6f9403fd986c4ed4ecfbf61b37c278a64e436a46a76982b5e4244a7
+case "$ICU_DATA" in
+	own|mac) ;;
+	*) echo "ICU_DATA must be own or mac"; exit 1 ;;
+esac
+rm -rf "$ROOT/usr/share/langid"; ln -s /System/Volumes/usr/share/langid "$ROOT/usr/share/langid"
+rm -rf "$ROOT/usr/share/icu"
+if [ "$ICU_DATA" = mac ]; then
+	ln -s /System/Volumes/usr/share/icu "$ROOT/usr/share/icu"
+else
 	icut="${ICU_DATA_TARBALL:-$WORK/icu-data-78.1.tar.gz}"
 	[ -f "$icut" ] || curl -fsSL --retry 3 -o "$icut" https://github.com/pearOS-bsd/thirdparty/releases/download/icu-78.1/icu-data-78.1.tar.gz || { echo "ICU data download failed"; exit 1; }
-	rm -f "$ROOT/usr/share/icu"; tar -C "$ROOT/usr/share" -xzf "$icut" icu
-	[ -s "$ROOT/usr/share/icu/icudt78l.dat" ] || { echo "image check failed: icudt78l.dat missing from the ICU data tarball"; exit 1; }
+	mkdir -p "$ROOT/usr/share"; tar -C "$ROOT/usr/share" -xzf "$icut" icu
+	[ -s "$ROOT/usr/share/icu/icudt78l.dat" ] && [ -s "$ROOT/usr/share/icu/icutzformat.txt" ] || { echo "image check failed: icudt78l.dat or icutzformat.txt missing from the ICU data tarball"; exit 1; }
+	icusum="$(sha256 -q "$ROOT/usr/share/icu/icudt78l.dat" 2>/dev/null || sha256sum "$ROOT/usr/share/icu/icudt78l.dat" | cut -d' ' -f1)"
+	[ "$icusum" = "$ICU_DAT_SHA256" ] || { echo "image check failed: icudt78l.dat is not the pinned file ($icusum)"; exit 1; }
 fi
+# FEATUREFLAGS=own (the default): /System/Library/FeatureFlags is written from data/featureflags/flags.tsv (the observed names and states of macOS 26.7.2, tools/featureflags.py),
+# not copied from the cache disk.  FEATUREFLAGS=mac: the image leaves the directory empty and rc.d/wsbsd_macdeps takes the Mac's files from the disk (wsbsd_featureflags=mac).
+FEATUREFLAGS="${FEATUREFLAGS:-own}"
+case "$FEATUREFLAGS" in
+	own) python3 "$HERE/tools/featureflags.py" gen "$HERE/data/featureflags" "$ROOT/System/Library/FeatureFlags" || { echo "feature flags failed"; exit 1; } ;;
+	mac) ;;
+	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
+esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }

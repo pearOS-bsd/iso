@@ -70,7 +70,12 @@ wsbsd_macdeps_start()
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
 	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
-	[ -d /System/Volumes/System/Library/FeatureFlags ] && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/	# the Mac's feature flags (macdeps/feature-flags.sh): os_feature_enabled reads them
+	# the feature flags: the image carries its own (build.sh FEATUREFLAGS=own: written from iso/data/featureflags, already in the tmpfs copy above).  wsbsd_featureflags="mac" lays the Mac's
+	# files from the cache disk over them (macdeps/feature-flags.sh), for comparing; "AUTO" does that only when the image has none of its own.  os_feature_enabled reads them.
+	if [ "$wsbsd_featureflags" = mac ] || { [ "$wsbsd_featureflags" = AUTO ] && [ ! -f /tmp/big/sl/FeatureFlags/Global.plist ]; }; then
+		[ -d /System/Volumes/System/Library/FeatureFlags ] && mkdir -p /tmp/big/sl/FeatureFlags && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/
+	fi
+	mdlog featureflags-$wsbsd_featureflags
 	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
 	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
 	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
@@ -189,4 +194,5 @@ load_rc_config $name
 : ${wsbsd_macdeps_enable:=YES}
 : ${wsbsd_pear_dyld_enable:=YES}
 : ${wsbsd_coreservicesd_enable:=AUTO}
+: ${wsbsd_featureflags:=AUTO}
 run_rc_command "$1"
