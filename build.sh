@@ -389,6 +389,7 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		# Spotlight (d darwin/fseventsd and darwin/mds): the jobs com.apple.fseventsd and com.apple.metadata.mds as the Mac's launchd plists have them, both root and started at load.  mds indexes the running
 		# system in memory (docs/development/MDS.md); Apple's mdfind, mdls, mdutil and mdimport come from the owner's Mac (macdeps) through the links below
 		for n in fseventsd mds; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built: no Spotlight"; done
+		[ -x "$WORK/darwin-out/mds/out/mdworker" ] && install -m 755 "$WORK/darwin-out/mds/out/mdworker" "$ROOT/usr/libexec/pearos/mdworker"	# runs the importers of the owner's Mac (/System/Library/Spotlight, macdeps)
 		install -d "$ROOT/usr/bin"; for n in mdfind mdls mdutil mdimport; do ln -sfn /System/Volumes/usr/bin/$n "$ROOT/usr/bin/$n"; done
 		# cfprefsd has no stand-in: without it every CFPreferences call of a program of the Mac waits, so an image without ours is not made (PEAR_ALLOW_PARTIAL=1 overrides)
 		[ -x "$ROOT/usr/libexec/pearos/cfprefsd" ] || [ -n "$PEAR_ALLOW_PARTIAL" ] || { echo "ERROR: cfprefsd was not built (see $WORK/darwin.log)"; exit 1; }

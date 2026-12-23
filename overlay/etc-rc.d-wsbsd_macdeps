@@ -87,7 +87,7 @@ wsbsd_macdeps_start()
 	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
 	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
 	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
-	for k in "Keyboard Layouts" CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins CoreServices/Finder.app/Contents/Resources/MyLibraries; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
+	for k in "Keyboard Layouts" Spotlight CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins CoreServices/Finder.app/Contents/Resources/MyLibraries; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
 		[ -d "/System/Volumes/System/Library/$k" ] || continue
 		link_files "/System/Volumes/System/Library/$k" "/tmp/big/sl/$k"
 	done
