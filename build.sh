@@ -681,6 +681,9 @@ for d in etc private/etc; do [ -d "$ROOT/$d" ] && ln -sfn /var/db/timezone/zonei
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
 
+# the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)
+[ "$ARCH" = amd64 ] && install -d "$ROOT/System/Library/CoreServices" && install -m 444 "$ROOT/boot/loader.efi" "$ROOT/System/Library/CoreServices/boot.efi"
+
 echo "== 6. the EFI system partition: Ploader first, FreeBSD's loader behind it"
 ESP="$WORK/esp"; rm -rf "$ESP"; mkdir -p "$ESP/EFI/BOOT" "$ESP/EFI/freebsd" "$ESP/EFI/ploader"
 if [ -n "$PLOADER_DIR" ] && [ -f "$PLOADER_DIR/$PLNAME" ]; then
@@ -689,6 +692,7 @@ if [ -n "$PLOADER_DIR" ] && [ -f "$PLOADER_DIR/$PLNAME" ]; then
 	[ -d "$PLOADER_DIR/drivers" ] && cp -R "$PLOADER_DIR/drivers" "$ESP/EFI/BOOT/drivers_$([ "$ARCH" = amd64 ] && echo x64 || echo aa64)"
 	cp "$HERE/esp/ploader.conf" "$ESP/EFI/BOOT/ploader.conf"; cp "$HERE/esp/ploader.conf" "$ESP/EFI/ploader/ploader.conf"
 	cp "$ROOT/boot/loader.efi" "$ESP/EFI/freebsd/loader.efi"
+	[ -f "$PLOADER_DIR/bootsound.wav" ] && cp "$PLOADER_DIR/bootsound.wav" "$ESP/EFI/BOOT/bootsound.wav" && cp "$PLOADER_DIR/bootsound.wav" "$ESP/EFI/ploader/bootsound.wav"
 else
 	echo "no Ploader build for $ARCH ($PLNAME): the image boots through FreeBSD's loader directly"
 	cp "$ROOT/boot/loader.efi" "$ESP/EFI/BOOT/$EFINAME"

@@ -58,6 +58,15 @@ jobs:
           mkdir -p ../ploader-out
           cp ploader/ploader_$X.efi ../ploader-out/
           cp -R theme ../ploader-out/theme
+          cp bootsound.wav ../ploader-out/
+          # the startup sound needs EFI_AUDIO_IO_PROTOCOL, which PC firmware does not have: AudioDxe of OpenCorePkg (BSD-3-Clause), pinned
+          if [ "$X" = x64 ]; then
+            curl -sSLo ../oc.zip https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip
+            echo "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b  ../oc.zip" | sha256sum -c -
+            mkdir -p ../ploader-out/drivers
+            unzip -p ../oc.zip X64/EFI/OC/Drivers/AudioDxe.efi > ../ploader-out/drivers/AudioDxe.efi
+            test -s ../ploader-out/drivers/AudioDxe.efi
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ploader-${{ matrix.arch }}
