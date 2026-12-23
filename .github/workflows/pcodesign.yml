@@ -1,0 +1,19 @@
+name: pcodesign
+on:
+  push:
+    paths: ['tools/pcodesign.py', 'tests/pcodesign/**', 'tests/pcodesign-check.sh', 'entitlements/**', '.github/workflows/pcodesign.yml']
+  pull_request:
+    paths: ['tools/pcodesign.py', 'tests/pcodesign/**', 'tests/pcodesign-check.sh', 'entitlements/**', '.github/workflows/pcodesign.yml']
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Signatures are byte identical with the Mac's codesign
+        run: sh tests/pcodesign-check.sh
+      - name: Every entitlements file parses and encodes as DER
+        run: |
+          for f in entitlements/*.plist; do python3 -c "
+import sys,plistlib,importlib.util
+s=importlib.util.spec_from_file_location('p','tools/pcodesign.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+d=plistlib.load(open(sys.argv[1],'rb')); m.der_entitlements(d)" "$f" || exit 1; done
