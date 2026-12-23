@@ -24,6 +24,8 @@ The programs of the Mac (our Control Center, Terminal ...) run on the Mac's own 
 * Testing without a window: `DISPLAY_OPT=none RES=1920x1080 sh tools/run-vm.sh ...` gives a screen of exactly that size (a GTK window forces its own size); `screendump` through the monitor socket, keys with `sendkey`, serial login on the socket.  Log in: Return on the account, `pear`, Return.
 * The window server uses its software compositor when EGL's renderer is llvmpipe (CPU): faster than GL on the CPU.
 
+**Fonts:** the image has its own (`FONTS=own`, the default: [pearOS-bsd/fonts](https://github.com/pearOS-bsd/fonts), renamed OFL fonts under Apple's file and PostScript names in `/System/Library/Fonts`, the Bucharest family in `/Library/Fonts`; `FONTS=none` leaves them out).  Where the cache disk has Apple's font, it replaces ours at boot; `wsbsd_fonts="own"` in rc.conf keeps ours, to compare.
+
 **dyld (2026-12-01):** the image carries pearOS' own `dyld` (built by `build.sh` from Apple's open source, github.com/pearOS-bsd/dyld) in `/usr/libexec/pearos/`.  `rc.d/wsbsd_macdeps` puts it in place of the Mac's `/usr/lib/dyld` (the copy in memory) when `dyldcheck` runs with it, else keeps the Mac's; `wsbsd_pear_dyld_enable="NO"` turns it off.  The cache disk is still needed (shared cache, fonts).
 
 ## End-to-end run of 2026-12-01 (QEMU, owner's cache disk, image 26.12)

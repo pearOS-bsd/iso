@@ -42,6 +42,15 @@ fix_app_icons()
 	return 0
 }
 
+# mac_fonts SRC DST MODE: the image carries the fonts of pearOS at Apple's file and PostScript names (pearOS-bsd/fonts, build.sh FONTS=own).  MODE mac (the default): the Mac's fonts of the
+# cache disk (macdeps/fonts.sh) are copied over them, file by file, so where the disk has Apple's font that one is used.  MODE own: nothing is copied, every name shows the fonts of pearOS
+# (to compare the two: wsbsd_fonts="own" in rc.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
+mac_fonts()
+{
+	[ "$3" != own ] && [ -d "$1" ] && cp -R "$1"/* "$2"/ 2>/dev/null
+	return 0
+}
+
 # mdlog LABEL: the seconds since the start of this script, in /var/log/wsbsd_macdeps.log (where the minutes of a boot with the 7 GB cache disk go)
 mdlog()
 {
@@ -65,7 +74,7 @@ wsbsd_macdeps_start()
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
 	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
-	[ -d /System/Volumes/Fonts ] && cp -R /System/Volumes/Fonts/* /tmp/big/sl/Fonts/ 2>/dev/null		# -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font catalog names /System/Library/Fonts/Supplemental/Charter.ttc; without the file NSFont gives the LastResort boxes)
+	mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts "$wsbsd_fonts"; mdlog fonts-$wsbsd_fonts
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
 	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
@@ -98,9 +107,9 @@ wsbsd_macdeps_start()
 		for f in $(ls $TR); do rm -rf "$TT/$f"; ln -sf "$TR/$f" "$TT/$f"; done
 		mdlog "trust store of the Mac: $(ls $TR/Anchors | wc -l | tr -d ' ') anchors"
 	fi
-	# the Mac's coreservicesd (macdeps/system-resources.sh): rc.d/wsbsd_macstack runs it instead of the stand-in when it is there.  OFF by default: with it lsd waits for an answer of
-	# coreservicesd that does not come and the Dock has no icons (2026-12-01)
-	{ [ "$wsbsd_coreservicesd_enable" = AUTO ] || checkyesno wsbsd_coreservicesd_enable; } && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
+	# the Mac's coreservicesd (macdeps/system-resources.sh): taken from the cache disk only for wsbsd_coreservicesd_enable=mac, or for AUTO in an image that has not ours
+	# (ours, /usr/libexec/pearos/coreservicesd, is what AUTO runs: rc.d/wsbsd_macstack)
+	case "$wsbsd_coreservicesd_enable" in mac|MAC) true ;; own|OWN|[Nn][Oo]) false ;; *) [ ! -x /usr/libexec/pearos/coreservicesd ] ;; esac && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
 	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
 	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
 	# (links to the read-only disk, not copies: QuartzCore's default.metallib alone is 153 MB and the tmpfs holds the whole of /System/Library)
@@ -194,4 +203,5 @@ load_rc_config $name
 : ${wsbsd_pear_dyld_enable:=YES}
 : ${wsbsd_coreservicesd_enable:=AUTO}
 : ${wsbsd_featureflags:=AUTO}
+: ${wsbsd_fonts:=mac}
 run_rc_command "$1"

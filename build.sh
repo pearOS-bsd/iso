@@ -389,6 +389,9 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		# cfprefsd has no stand-in: without it every CFPreferences call of a program of the Mac waits, so an image without ours is not made (PEAR_ALLOW_PARTIAL=1 overrides)
 		[ -x "$ROOT/usr/libexec/pearos/cfprefsd" ] || [ -n "$PEAR_ALLOW_PARTIAL" ] || { echo "ERROR: cfprefsd was not built (see $WORK/darwin.log)"; exit 1; }
 		for n in usernoted appleeventsd analyticsd filecoordinationd csnameddatad dmd useractivityd uninstalld pbs mediaremoted; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built"; done	# the other services the Dock looks up at start (research/docs/DOCK-SERVICES-2.md): jobs of the Mach launchd, started on demand (usernoted at load)
+		# coreservicesd of pearOS (d/darwin/coreservicesd, the CarbonCore server): installed with its job kept outside jobs/ (the Mac's job of the same label comes from the LaunchServices repository);
+		# rc.d/wsbsd_macstack picks one by wsbsd_coreservicesd_enable (docs development/CACHE-FREE.md item 4)
+		[ -x "$WORK/darwin-out/coreservicesd/out/coreservicesd" ] && install -m 755 "$WORK/darwin-out/coreservicesd/out/coreservicesd" "$ROOT/usr/libexec/pearos/coreservicesd" && install -m 644 "$D_DIR/darwin/coreservicesd/launchd/com.apple.coreservicesd.plist" "$ROOT/usr/libexec/pearos/coreservicesd.plist" || echo "NOTE: coreservicesd was not built"
 		# AppKit's NSUpdateDynamicServices runs /System/Library/CoreServices/pbs -update (NSTask launchedTaskWithLaunchPath:); without the file it raises "launch path not accessible" and a program that calls it from applicationDidFinishLaunching (Summary Service) dies: the same program as the daemon (docs/development/PBS.md)
 		[ -x "$ROOT/usr/libexec/pearos/pbs" ] && install -d "$ROOT/System/Library/CoreServices" && ln -sf /usr/libexec/pearos/pbs "$ROOT/System/Library/CoreServices/pbs"
 		[ -x "$WORK/darwin-out/windowmanager/out/WindowManager" ] && install -m 755 "$WORK/darwin-out/windowmanager/out/WindowManager" "$ROOT/usr/libexec/pearos/WindowManager" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/windowmanager/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: WindowManager was not built"	# the Dock's NSXPC peer com.apple.windowmanager.external and "click wallpaper to reveal desktop" (docs/development/DESKTOP-REVEAL.md): RunAtLoad, as the user
@@ -633,6 +636,18 @@ case "$FEATUREFLAGS" in
 	own) python3 "$HERE/tools/featureflags.py" gen "$HERE/data/featureflags" "$ROOT/System/Library/FeatureFlags" || { echo "feature flags failed"; exit 1; } ;;
 	mac) ;;
 	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
+esac
+# FONTS=own (the default): the fonts of pearOS-bsd/fonts (renamed OFL fonts): /System/Library/Fonts gets them under Apple's file and PostScript names (what Apple's CoreText asks for),
+# /Library/Fonts the Bucharest family, usr/share/doc/pearos/fonts the licences.  FONTS=none leaves the directories empty (the Mac's fonts from the cache disk are then the only ones).
+FONTS="${FONTS:-own}"
+case "$FONTS" in
+	own)	FONTS_DIR=$(pear_repo fonts "$FONTS_DIR") || exit 1
+		PYF=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
+		python3 -c 'import fontTools' 2>/dev/null || pkg install -y ${PYF}-fonttools >/dev/null 2>&1 || true
+		python3 "$FONTS_DIR/scripts/install.py" "$ROOT" || { echo "fonts failed"; exit 1; }
+		[ -s "$ROOT/System/Library/Fonts/SFNS.ttf" ] || { echo "image check failed: the system font is missing"; exit 1; } ;;
+	none) ;;
+	*) echo "FONTS must be own or none"; exit 1 ;;
 esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 # the local time zone: a link into /var/db/timezone as on a Mac (CoreFoundation takes the zone's name from it); UTC until the owner chooses
