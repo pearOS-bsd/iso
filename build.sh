@@ -560,6 +560,11 @@ pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _cor
 pw -R "$ROOT" groupshow _trustd >/dev/null 2>&1 || pw -R "$ROOT" groupadd _trustd -g 282
 pw -R "$ROOT" usershow _trustd >/dev/null 2>&1 || pw -R "$ROOT" useradd _trustd -u 282 -g 282 -c trustd -d /var/empty -s /usr/bin/false
 [ -x "$ROOT/usr/libexec/trustd" ] && [ -f "$SEC_DIR/tests/install-check.sh" ] && { sh "$SEC_DIR/tests/install-check.sh" "$ROOT" | grep -v "^ok" || true; }	# also secd and securityd, when they were built	# prints only what is wrong
+# the accounts of Spotlight, with the Mac's names, ids, shells and homes (read on the Mac VM 26.7.2 with id and dscl: _mds_stores 308 "Spotlight File Metadata Index Daemon", _spotlight 89 "Spotlight", home /var/empty, shell /usr/bin/false); docs/development/MDS.md
+pw -R "$ROOT" groupshow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" groupadd _mds_stores -g 308
+pw -R "$ROOT" usershow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" useradd _mds_stores -u 308 -g 308 -c "Spotlight File Metadata Index Daemon" -d /var/empty -s /usr/bin/false
+pw -R "$ROOT" groupshow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" groupadd _spotlight -g 89
+pw -R "$ROOT" usershow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" useradd _spotlight -u 89 -g 89 -c Spotlight -d /var/empty -s /usr/bin/false
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
