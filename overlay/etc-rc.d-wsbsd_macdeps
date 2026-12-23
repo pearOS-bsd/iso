@@ -4,7 +4,7 @@
 # BEFORE: wsbsd_launchd wsbsd_macstack macdesktop LOGIN
 # KEYWORD: nojail
 # The owner's Mac files (never part of the image): the disk labelled MACCACHE (made by macdeps from the owner's own Mac: the dyld shared cache under Preboot/Cryptexes/OS/System/Library/dyld and, at the
-# root, `dyld` (the thin x86_64 slice of the Mac's /usr/lib/dyld), `cfprefsd` and Fonts/).  When the disk is attached: it is mounted read-only on /System/Volumes, /System/Library gets the `dyld` link to the cache and /usr/lib the
+# root, `dyld` (the thin x86_64 slice of the Mac's /usr/lib/dyld) and Fonts/).  When the disk is attached: it is mounted read-only on /System/Volumes, /System/Library gets the `dyld` link to the cache and /usr/lib the
 # Mac's dyld (both through nullfs over a tmpfs copy, the image itself is read-only), the kernel's Mach-O support is switched to its own dyld path (kern.darwinator.dyld=1) and the files of the Mac go to dyld
 # instead of machrun.  Without the disk nothing changes: the programs of the Mac that need the cache do not start, the rest of the desktop is the same.  (Found 2026-11-20: the image had none of this, so the
 # Control Center of the Mac side never started in the VM and the top bar's own panel, which has no Edit Controls, was the only one.)
@@ -74,7 +74,6 @@ wsbsd_macdeps_start()
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
 	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
-	[ -f /System/Volumes/cfprefsd ] && install -m 755 /System/Volumes/cfprefsd /tmp/big/cfprefsd		# the Mac's preferences daemon: without it every CFPreferences call of a program of the Mac waits
 	mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts "$wsbsd_fonts"; mdlog fonts-$wsbsd_fonts
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:

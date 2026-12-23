@@ -386,6 +386,8 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
 		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
+		# cfprefsd has no stand-in: without it every CFPreferences call of a program of the Mac waits, so an image without ours is not made (PEAR_ALLOW_PARTIAL=1 overrides)
+		[ -x "$ROOT/usr/libexec/pearos/cfprefsd" ] || [ -n "$PEAR_ALLOW_PARTIAL" ] || { echo "ERROR: cfprefsd was not built (see $WORK/darwin.log)"; exit 1; }
 		for n in usernoted appleeventsd analyticsd filecoordinationd csnameddatad dmd useractivityd uninstalld pbs mediaremoted; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built"; done	# the other services the Dock looks up at start (research/docs/DOCK-SERVICES-2.md): jobs of the Mach launchd, started on demand (usernoted at load)
 		# coreservicesd of pearOS (d/darwin/coreservicesd, the CarbonCore server): installed with its job kept outside jobs/ (the Mac's job of the same label comes from the LaunchServices repository);
 		# rc.d/wsbsd_macstack picks one by wsbsd_coreservicesd_enable (docs development/CACHE-FREE.md item 4)
@@ -596,10 +598,11 @@ printf 'permit persist :wheel\npermit nopass root\n' > "$ROOT/usr/local/etc/doas
 # over the read-only medium), the repository is FreeBSD's own (/etc/pkg/FreeBSD.conf), the database lives in /var/db/pkg (a memory file system on the live image)
 if [ -x /usr/local/sbin/pkg-static ]; then install -d "$ROOT/usr/local/sbin" "$ROOT/usr/local/etc"; install -m 755 /usr/local/sbin/pkg-static "$ROOT/usr/local/sbin/pkg"; cp /usr/local/etc/pkg.conf.sample "$ROOT/usr/local/etc/pkg.conf.sample" 2>/dev/null; else echo "NOTE: pkg-static is not on the build machine: pkg stays the bootstrapper"; fi
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_overlay" "$ROOT/$d/rc.d/wsbsd_overlay"; done
-# the local time zone (GNUstep's NSTimeZone and ICU's date formats need one; the image has no /etc/localtime of its own)
-for d in etc private/etc; do cp "$ROOT/usr/share/zoneinfo/UTC" "$ROOT/$d/localtime" 2>/dev/null || true; done
+# the time zone database of the programs of the Mac: IANA's tzdata compiled into the OS copy (/usr/share/zoneinfo.default, as on a Mac); at boot
+# rc.d/wsbsd_overlay copies it to /var/db/timezone.  TZDATA_TARBALL=<file> uses a local copy.
+rm -rf "$ROOT/usr/share/zoneinfo.default"; sh "$HERE/tools/tzdata.sh" "$ROOT/usr/share/zoneinfo.default" || { echo "tzdata failed"; exit 1; }
 # what the desktop needs at run time and that earlier images lacked: ICU's data (NSDateFormatter crashed without it), a time zone, no getty on the screen's console
-for need in "$ROOT/usr/local/share/icu" "$ROOT/etc/localtime" "$ROOT/usr/local/lib/libicudata.so.76"; do [ -e "$need" ] || { echo "image check failed, missing: $need"; exit 1; }; done
+for need in "$ROOT/usr/local/share/icu" "$ROOT/usr/local/lib/libicudata.so.76"; do [ -e "$need" ] || { echo "image check failed, missing: $need"; exit 1; }; done
 grep -E '^ttyv0' "$ROOT/etc/ttys" | grep -qE '[[:space:]]off([[:space:]]|$)' || { echo "image check failed: ttyv0 still has a getty"; grep -E '^ttyv0' "$ROOT/etc/ttys"; exit 1; }
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 # the data of /usr/share that the Mac's libraries read: ICU's data (icudt*.dat: break iterators, collation, time zone rules; icutzformat.txt) and CoreNLP's language identifier
@@ -647,6 +650,8 @@ case "$FONTS" in
 	*) echo "FONTS must be own or none"; exit 1 ;;
 esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
+# the local time zone: a link into /var/db/timezone as on a Mac (CoreFoundation takes the zone's name from it); UTC until the owner chooses
+for d in etc private/etc; do [ -d "$ROOT/$d" ] && ln -sfn /var/db/timezone/zoneinfo/UTC "$ROOT/$d/localtime"; done
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
 

@@ -1,9 +1,9 @@
 name: checks
 on:
   push:
-    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
   pull_request:
-    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
 jobs:
   scripts:
     runs-on: ubuntu-24.04
@@ -19,6 +19,10 @@ jobs:
         run: sh test/coreservicesd-switch.sh
       - name: The feature flag files of the image (written from our table, not copied from a Mac)
         run: sh test/featureflags.sh
+      - name: The time zone database, from IANA's tzdata
+        run: sh test/tzdata.sh
+      - name: cfprefsd is ours, the Mac's is not used
+        run: sh test/cfprefsd-ours.sh
       - name: the font switch of the rc script
         run: sh test/fonts.sh
       - name: The links to the files of the cache disk
