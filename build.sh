@@ -343,7 +343,8 @@ else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and Syste
 # launchd job in /usr/libexec/pearos/jobs, which wsbsd_macstack loads into the launchd of d (the Mach Security.framework asks for the services by name):
 #   trustd     /usr/libexec/trustd   com.apple.trustd, com.apple.trustd.agent   the system anchors in /System/Library/Security/Certificates.bundle
 #   secd       /usr/libexec/secd     com.apple.secd (com.apple.securityd.xpc ...)  the data protection keychain (SecItem*), a job of the console user, started on demand
-#   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains
+#   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains, keybags, SystemKeys
+#   KeychainStasher /usr/libexec/KeychainStasher  com.apple.security.KeychainStasher, the agent that holds the stashed keychain master key, a job of the console user
 # Needs dyld's build tree (header tree in $WORK/oss) and llvm21; securityd also needs the IOKit repository (IOKitUser's power headers) and a few more open source trees (fetch-sources.sh).
 SEC_DIR=$(pear_repo Security "$SECURITY_DIR") || SEC_DIR=""
 if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -x /usr/local/llvm21/bin/ld64.lld ]; then
@@ -351,6 +352,8 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 	if env $SECENV sh "$SEC_DIR/build.sh" "$WORK/sec-out" >"$WORK/sec.log" 2>&1 && [ -x "$WORK/sec-out/trustd" ]; then
 		# secd links against the objects build.sh made; it is optional (an image without it keeps the Mac's -25291 for SecItem*)
 		env $SECENV sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd.log" 2>&1 && [ -x "$WORK/sec-out/secd" ] && echo "secd built" || { echo "NOTE: secd did not build (see $WORK/secd.log): SecItemAdd answers -25291 (no com.apple.securityd.xpc)"; tail -5 "$WORK/secd.log"; }
+		# the keychain stasher agent (/usr/libexec/KeychainStasher) and Apple's client side for securityd (sec-out/stasher-iface.o, linked by securityd/build.sh when it is there)
+		env $SECENV sh "$SEC_DIR/build-stasher.sh" "$WORK/sec-out" >"$WORK/stasher.log" 2>&1 && [ -x "$WORK/sec-out/KeychainStasher" ] && echo "KeychainStasher built" || { echo "NOTE: the keychain stasher did not build (see $WORK/stasher.log): securityd answers -36 for the stash calls"; tail -5 "$WORK/stasher.log"; }
 		if [ -n "$IOKIT_DIR" ] && [ -d "$IOKIT_DIR/upstream/IOKitUser" ] && env $SECENV sh "$SEC_DIR/securityd/fetch-sources.sh" "$WORK/oss" >"$WORK/securityd.log" 2>&1 \
 			&& env $SECENV IOKITUSER="$IOKIT_DIR/upstream/IOKitUser" sh "$SEC_DIR/securityd/build.sh" "$WORK/sec-out/securityd-out" >>"$WORK/securityd.log" 2>&1 && [ -x "$WORK/sec-out/securityd-out/securityd" ]; then echo "securityd built"
 		else echo "NOTE: securityd did not build (see $WORK/securityd.log): the file keychains (SecKeychain*) have no daemon"; tail -5 "$WORK/securityd.log" 2>/dev/null; fi
