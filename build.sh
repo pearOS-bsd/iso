@@ -545,6 +545,10 @@ pw -R "$ROOT" usermod root -s /bin/zsh
 # the account coreaudiod runs as, with the Mac's name and ids
 pw -R "$ROOT" groupshow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" groupadd _coreaudiod -g 202
 pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _coreaudiod -u 202 -g 202 -c "Core Audio Daemon" -d /var/empty -s /usr/sbin/nologin
+# the account trustd runs as, with the Mac's name and ids (dscl: _trustd 282, home /var/empty, shell /usr/bin/false); Security/install.sh made its data vault in /private/var/protected/trustd
+pw -R "$ROOT" groupshow _trustd >/dev/null 2>&1 || pw -R "$ROOT" groupadd _trustd -g 282
+pw -R "$ROOT" usershow _trustd >/dev/null 2>&1 || pw -R "$ROOT" useradd _trustd -u 282 -g 282 -c trustd -d /var/empty -s /usr/bin/false
+[ -x "$ROOT/usr/libexec/trustd" ] && [ -f "$SEC_DIR/tests/install-check.sh" ] && { sh "$SEC_DIR/tests/install-check.sh" "$ROOT" | grep -v "^ok" || true; }	# prints only what is wrong
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
