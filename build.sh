@@ -631,6 +631,18 @@ case "$FEATUREFLAGS" in
 	mac) ;;
 	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
 esac
+# FONTS=own (the default): the fonts of pearOS-bsd/fonts (renamed OFL fonts): /System/Library/Fonts gets them under Apple's file and PostScript names (what Apple's CoreText asks for),
+# /Library/Fonts the Bucharest family, usr/share/doc/pearos/fonts the licences.  FONTS=none leaves the directories empty (the Mac's fonts from the cache disk are then the only ones).
+FONTS="${FONTS:-own}"
+case "$FONTS" in
+	own)	FONTS_DIR=$(pear_repo fonts "$FONTS_DIR") || exit 1
+		PYF=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
+		python3 -c 'import fontTools' 2>/dev/null || pkg install -y ${PYF}-fonttools >/dev/null 2>&1 || true
+		python3 "$FONTS_DIR/scripts/install.py" "$ROOT" || { echo "fonts failed"; exit 1; }
+		[ -s "$ROOT/System/Library/Fonts/SFNS.ttf" ] || { echo "image check failed: the system font is missing"; exit 1; } ;;
+	none) ;;
+	*) echo "FONTS must be own or none"; exit 1 ;;
+esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }

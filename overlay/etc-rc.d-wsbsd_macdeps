@@ -42,6 +42,15 @@ fix_app_icons()
 	return 0
 }
 
+# mac_fonts SRC DST MODE: the image carries the fonts of pearOS at Apple's file and PostScript names (pearOS-bsd/fonts, build.sh FONTS=own).  MODE mac (the default): the Mac's fonts of the
+# cache disk (macdeps/fonts.sh) are copied over them, file by file, so where the disk has Apple's font that one is used.  MODE own: nothing is copied, every name shows the fonts of pearOS
+# (to compare the two: wsbsd_fonts="own" in rc.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
+mac_fonts()
+{
+	[ "$3" != own ] && [ -d "$1" ] && cp -R "$1"/* "$2"/ 2>/dev/null
+	return 0
+}
+
 # mdlog LABEL: the seconds since the start of this script, in /var/log/wsbsd_macdeps.log (where the minutes of a boot with the 7 GB cache disk go)
 mdlog()
 {
@@ -66,7 +75,7 @@ wsbsd_macdeps_start()
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
 	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
 	[ -f /System/Volumes/cfprefsd ] && install -m 755 /System/Volumes/cfprefsd /tmp/big/cfprefsd		# the Mac's preferences daemon: without it every CFPreferences call of a program of the Mac waits
-	[ -d /System/Volumes/Fonts ] && cp -R /System/Volumes/Fonts/* /tmp/big/sl/Fonts/ 2>/dev/null		# -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font catalog names /System/Library/Fonts/Supplemental/Charter.ttc; without the file NSFont gives the LastResort boxes)
+	mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts "$wsbsd_fonts"; mdlog fonts-$wsbsd_fonts
 	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
 	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
 	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
@@ -195,4 +204,5 @@ load_rc_config $name
 : ${wsbsd_pear_dyld_enable:=YES}
 : ${wsbsd_coreservicesd_enable:=AUTO}
 : ${wsbsd_featureflags:=AUTO}
+: ${wsbsd_fonts:=mac}
 run_rc_command "$1"
