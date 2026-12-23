@@ -1,9 +1,9 @@
 name: checks
 on:
   push:
-    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'tools/langid.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
   pull_request:
-    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
+    paths: ['build.sh', 'data/**', 'tools/featureflags.py', 'tools/tzdata.sh', 'tools/langid.sh', 'licenses/**', 'overlay/**', 'test/**', '.github/workflows/checks.yml']
 jobs:
   scripts:
     runs-on: ubuntu-24.04
@@ -21,6 +21,8 @@ jobs:
         run: sh test/featureflags.sh
       - name: The time zone database, from IANA's tzdata
         run: sh test/tzdata.sh
+      - name: The language identification data (ours by default, the Mac's with LANGID=mac)
+        run: sh test/langid.sh
       - name: cfprefsd is ours, the Mac's is not used
         run: sh test/cfprefsd-ours.sh
       - name: the font switch of the rc script

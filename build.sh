@@ -606,8 +606,8 @@ for need in "$ROOT/usr/local/share/icu" "$ROOT/usr/local/lib/libicudata.so.76"; 
 grep -E '^ttyv0' "$ROOT/etc/ttys" | grep -qE '[[:space:]]off([[:space:]]|$)' || { echo "image check failed: ttyv0 still has a getty"; grep -E '^ttyv0' "$ROOT/etc/ttys"; exit 1; }
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 # the data of /usr/share that the Mac's libraries read: ICU's data (icudt*.dat: break iterators, collation, time zone rules; icutzformat.txt) and CoreNLP's language identifier
-# (langid.inv; without it Spotlight aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed).  The skeleton's empty directories become links to
-# the cache disk (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image).
+# (langid.inv; without it Spotlight aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed).  Both are ours by default; the =mac switches link to
+# the cache disk instead (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image).
 # ICU_DATA=own (the default): ICU's data is ours, a real directory in the image: thirdparty/icu builds it from Apple's open ICU source (release icu-78.1, checked item by item
 # against Apple's file in thirdparty/icu/tests/datcompare.py).  ICU_DATA=mac: the owner's Mac file from the cache disk (macdeps/system-resources.sh ICU_FROM_MAC=1), for comparing.
 # ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it (the SHA-256 of icudt78l.dat is checked either way: the build is reproducible).
@@ -617,7 +617,8 @@ case "$ICU_DATA" in
 	own|mac) ;;
 	*) echo "ICU_DATA must be own or mac"; exit 1 ;;
 esac
-rm -rf "$ROOT/usr/share/langid"; ln -s /System/Volumes/usr/share/langid "$ROOT/usr/share/langid"
+# LANGID=own (the default) or mac: tools/langid.sh
+sh "$HERE/tools/langid.sh" "$ROOT" "$WORK" || { echo "langid data failed"; exit 1; }
 rm -rf "$ROOT/usr/share/icu"
 if [ "$ICU_DATA" = mac ]; then
 	ln -s /System/Volumes/usr/share/icu "$ROOT/usr/share/icu"
