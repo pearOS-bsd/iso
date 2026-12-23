@@ -1,0 +1,63 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# PROVIDE: wsbsd_nomac
+# REQUIRE: mountcritlocal wsbsd_machrun
+# BEFORE: wsbsd_launchd wsbsd_macdeps
+# KEYWORD: nojail shutdown
+# No-Mac milestone M2 (docs/development/NO-MAC-ROADMAP.md): the daemons on pearOS' own libraries, with NO file of Apple's and no MACCACHE disk.
+# A root made by d/darwin/no-mac/assemble.sh (our dyld, libSystem, libdispatch, libxpc, libobjc, libc++, our launchd and the C daemons) is installed at
+# /usr/share/pearos/nomac-root; this script runs our launchd in it (chroot), with the job plists in its usr/libexec/pearos/jobs.  Off by default (wsbsd_nomac_enable="YES" turns it on),
+# and it does nothing when the cache disk is attached (wsbsd_macdeps owns the machine then).  Mirrors d/darwin/no-mac/m2.sh, which the CI runs against the same root.
+. /etc/rc.subr
+name="wsbsd_nomac"
+rcvar="wsbsd_nomac_enable"
+start_cmd="wsbsd_nomac_start"
+stop_cmd="wsbsd_nomac_stop"
+status_cmd="wsbsd_nomac_status"
+extra_commands="status"
+pidfile="/var/run/wsbsd_nomac.pid"
+wsbsd_nomac_start()
+{
+	R=${wsbsd_nomac_root}
+	[ -e /dev/msdosfs/MACCACHE ] && { echo "wsbsd_nomac: the cache disk is attached, not starting"; return 0; }
+	[ -x "$R/usr/libexec/pearos/launchd" ] || { echo "wsbsd_nomac: no root at $R"; return 0; }
+	kldstat -q -m darwinator || kldload darwinator 2>/dev/null || { echo "wsbsd_nomac: darwinator is not available"; return 1; }
+	# what the run changes is saved to be put back at stop: the sysctls and the Mach-O handlers of binmisc (they would take the programs before the kernel's own dyld path)
+	oldc=$(sysctl -n kern.darwinator.use_cache); oldd=$(sysctl -n kern.darwinator.dyld)
+	echo "$oldc $oldd" > /var/run/wsbsd_nomac.sysctl
+	binmiscctl lookup macho64 >/dev/null 2>&1 && { binmiscctl disable macho64; binmiscctl disable machofat; } >/dev/null 2>&1
+	sysctl kern.darwinator.dyld=1 kern.darwinator.use_cache=0 >/dev/null || return 1
+	mkdir -p "$R/tmp" "$R/dev" "$R/var/log" "$R/var/run"; chmod 1777 "$R/tmp"
+	mount | grep -q " $R/dev " || mount -t devfs devfs "$R/dev" || return 1
+	jobs=$(ls "$R"/usr/libexec/pearos/jobs/*.plist 2>/dev/null | sed "s,^$R,," | tr '\n' ' ')
+	notifyd=; [ -x "$R/usr/libexec/pearos/notifyd" ] && notifyd=/usr/libexec/pearos/notifyd
+	daemon -p $pidfile -o /var/log/wsbsd_nomac.log chroot "$R" /usr/libexec/pearos/launchd $notifyd $jobs
+	echo "wsbsd_nomac: launchd of pearOS started in $R ($(echo $jobs | wc -w | tr -d ' ') jobs, no Apple file)"
+}
+wsbsd_nomac_stop()
+{
+	R=${wsbsd_nomac_root}
+	if [ -f $pidfile ]; then
+		for c in $(pgrep -P "$(cat $pidfile)"); do
+			for g in $(pgrep -P $c); do kill $g 2>/dev/null; done; kill $c 2>/dev/null
+		done
+		kill "$(cat $pidfile)" 2>/dev/null; sleep 1
+		rm -f $pidfile
+	fi
+	mount | grep -q " $R/dev " && umount "$R/dev"
+	if [ -f /var/run/wsbsd_nomac.sysctl ]; then
+		read -r c d < /var/run/wsbsd_nomac.sysctl
+		sysctl kern.darwinator.use_cache=$c kern.darwinator.dyld=$d >/dev/null
+		binmiscctl lookup macho64 >/dev/null 2>&1 && { binmiscctl enable macho64; binmiscctl enable machofat; } >/dev/null 2>&1
+		rm -f /var/run/wsbsd_nomac.sysctl
+	fi
+}
+wsbsd_nomac_status()
+{
+	[ -f $pidfile ] && pgrep -F $pidfile >/dev/null 2>&1 && { echo "wsbsd_nomac: running (pid $(cat $pidfile))"; return 0; }
+	echo "wsbsd_nomac: not running"; return 1
+}
+load_rc_config $name
+: ${wsbsd_nomac_enable:=NO}
+: ${wsbsd_nomac_root:=/usr/share/pearos/nomac-root}
+run_rc_command "$1"

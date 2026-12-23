@@ -13,6 +13,9 @@ stop_cmd=":"
 wsbsd_wifi_start()
 {
 	kldload -n wlan wlan_wep wlan_ccmp wlan_tkip wlan_amrr >/dev/null 2>&1
+	# darwinator renames a wlan interface to en0, en1 ... (also one that exists when the module loads): load it BEFORE the first one is created, or wpa_supplicant and dhclient
+	# would keep the old name of an interface renamed under them (wsbsd_macdeps / wsbsd_launchd, which load it too, are not ordered before this script)
+	kldstat -q -m darwinator || kldload -n darwinator >/dev/null 2>&1
 	# every Wi-Fi driver FreeBSD 14 has (PCI: Intel, Realtek, Atheros, Broadcom, Ralink, Marvell; USB: Realtek, Ralink, Atheros, Zydas, Marvell); the ones without the card just do not attach
 	for m in if_iwlwifi if_iwm if_iwn if_iwx if_iwi if_ipw if_wpi if_rtw88 if_rtw89 if_rtwn if_rtwn_pci if_rtwn_usb if_rtwn_sdio if_rtw if_rsu if_urtw if_urtwn if_ath if_ath_pci if_ath_usb if_otus if_uath if_athp if_ath10k if_ath11k if_mt76 if_mt7921 if_bwn_pci if_bwn if_bwi if_ral if_rum if_run if_zyd if_upgt if_malo if_mwl if_mwifiex if_brcmfmac if_qtnfmac if_rtl8821cu; do kldload -n $m >/dev/null 2>&1; done
 	# the medium (and so /etc) is read-only: the configuration lives in memory, update_config=1 lets the Control Center save the networks it joins there
@@ -38,7 +41,7 @@ wsbsd_wifi_start()
 	( sleep 45; R=/var/log/wsbsd_wifi.log
 	  { echo "== Wi-Fi report $(date '+%H:%M:%S')"; echo "-- net.wlan.devices: $(sysctl -n net.wlan.devices 2>&1)"
 	    echo "-- interfaces"; ifconfig -a | grep -E '^[a-z]|ether|inet |status|ssid|parent' 
-	    echo "-- wpa_supplicant"; pgrep -lf wpa_supplicant; for w in $(ifconfig -l | tr ' ' '\n' | grep -v '^lo'); do ifconfig $w 2>/dev/null | grep -q 'parent interface' || continue; echo "wlan: $w"; wpa_cli -p /var/run/wpa_supplicant -i $w status 2>&1 | head -8; echo "scan results:"; wpa_cli -p /var/run/wpa_supplicant -i $w scan_results 2>&1 | head -12; done
+	    echo "-- wpa_supplicant"; pgrep -lf wpa_supplicant; for w in $(ifconfig -l -g wlan); do echo "wlan: $w"; wpa_cli -p /var/run/wpa_supplicant -i $w status 2>&1 | head -8; echo "scan results:"; wpa_cli -p /var/run/wpa_supplicant -i $w scan_results 2>&1 | head -12; done
 	    echo "-- wpa_supplicant.log"; tail -25 /var/log/wpa_supplicant.log 2>&1
 	    echo "-- kernel (wlan / iwlwifi / firmware)"; dmesg | grep -i -E 'wlan|iwlwifi|iwm|rtw|firmware|80211' | tail -25
 	    echo "-- loaded wifi modules"; kldstat | grep -i -E 'wlan|iwl|iwm|rtw|ath|if_'; } > $R 2>&1 ) &

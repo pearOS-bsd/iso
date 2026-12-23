@@ -13,6 +13,8 @@ jobs:
         run: for f in build.sh licenses/audit.sh overlay/etc-rc.d-*; do sh -n "$f" || exit 1; done
       - name: The rescue watchdog
         run: sh test/rescue-check.sh
+      - name: The Wi-Fi interface names (en1, not wlan0), with stub tools
+        run: sh test/wifi-names.sh
       - name: The choice of the default sound card
         run: sh test/sound-pick.sh
       - name: The choice of the CarbonCore server (the Mac's coreservicesd or ours)
