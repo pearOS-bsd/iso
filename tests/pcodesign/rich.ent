@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>b.bool.true</key><true/>
+<key>a.bool.false</key><false/>
+<key>c.int</key><integer>300</integer>
+<key>c.negint</key><integer>-5</integer>
+<key>d.str</key><string>héllo</string>
+<key>e.arr</key><array><string>x</string><true/><integer>1</integer><array><string>nest</string></array></array>
+<key>f.dict</key><dict><key>z</key><string>1</string><key>a</key><true/></dict>
+</dict></plist>

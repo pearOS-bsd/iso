@@ -379,10 +379,10 @@ else echo "NOTE: launchd not built (no ld64.lld or no darwin/launchd in the d re
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 	if sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then
 		install -d "$ROOT/usr/libexec/pearos"
-		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd mdnsresponder/out/mdnsresponder; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
+		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd mdnsresponder/out/mdnsresponder secinitd/out/secinitd containermanagerd/out/containermanagerd; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
-		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
+		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
 		for n in usernoted appleeventsd analyticsd filecoordinationd csnameddatad dmd useractivityd uninstalld pbs mediaremoted; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built"; done	# the other services the Dock looks up at start (research/docs/DOCK-SERVICES-2.md): jobs of the Mach launchd, started on demand (usernoted at load)
 		# AppKit's NSUpdateDynamicServices runs /System/Library/CoreServices/pbs -update (NSTask launchedTaskWithLaunchPath:); without the file it raises "launch path not accessible" and a program that calls it from applicationDidFinishLaunching (Summary Service) dies: the same program as the daemon (docs/development/PBS.md)
 		[ -x "$ROOT/usr/libexec/pearos/pbs" ] && install -d "$ROOT/System/Library/CoreServices" && ln -sf /usr/libexec/pearos/pbs "$ROOT/System/Library/CoreServices/pbs"
@@ -570,6 +570,15 @@ pw -R "$ROOT" groupshow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" groupadd _m
 pw -R "$ROOT" usershow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" useradd _mds_stores -u 308 -g 308 -c "Spotlight File Metadata Index Daemon" -d /var/empty -s /usr/bin/false
 pw -R "$ROOT" groupshow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" groupadd _spotlight -g 89
 pw -R "$ROOT" usershow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" useradd _spotlight -u 89 -g 89 -c Spotlight -d /var/empty -s /usr/bin/false
+# Code signatures: darwinator answers csops(CS_OPS_ENTITLEMENTS_BLOB / DER / IDENTITY) from the signature of the program's file, and the daemons that check a peer (trustd, secd,
+# securityd, containermanagerd, secinitd ...) ask for the entitlements.  tools/pcodesign.py signs ad hoc with the entitlements that Apple's own program of that name has
+# (entitlements/<name>.plist, the values read from macOS 26.7.2) and is byte identical with the Mac's codesign (tests/pcodesign-check.sh).  Programs without a file there stay unsigned.
+for n in $(ls "$HERE/entitlements" 2>/dev/null | sed 's/\.plist$//'); do
+	for f in "$ROOT/usr/libexec/$n" "$ROOT/usr/sbin/$n" "$ROOT/usr/libexec/pearos/$n"; do
+		[ -f "$f" ] && [ ! -L "$f" ] || continue
+		python3 "$HERE/tools/pcodesign.py" -e "$HERE/entitlements/$n.plist" -i "com.apple.$n" "$f" >/dev/null 2>"$WORK/pcodesign-$n.log" && echo "signed $f with the entitlements of $n" || echo "NOTE: $f was not signed (see $WORK/pcodesign-$n.log)"
+	done
+done
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
