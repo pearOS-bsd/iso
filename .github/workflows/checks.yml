@@ -17,6 +17,8 @@ jobs:
         run: sh test/sound-pick.sh
       - name: The feature flag files of the image (written from our table, not copied from a Mac)
         run: sh test/featureflags.sh
+      - name: cfprefsd is ours, the Mac's is not used
+        run: sh test/cfprefsd-ours.sh
       - name: The links to the files of the cache disk
         run: sh test/macdeps-links.sh
       - name: A slow or failing GL window server still leaves a picture on the screen
