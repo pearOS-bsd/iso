@@ -12,8 +12,8 @@ for mac in no yes; do for own in no yes; do for mode in AUTO own mac NO; do
 	LIBX="$T/lib"; wsbsd_coreservicesd_enable=$mode; CSD=; set --
 	eval "$snip"
 	case "$mode:$mac:$own" in
-		AUTO:yes:*|mac:yes:*) want=mac;;
-		AUTO:no:yes|own:*:yes) want=own;;
+		AUTO:*:yes|own:*:yes) want=own;;
+		AUTO:yes:no|mac:yes:*) want=mac;;
 		*) want=stub;;
 	esac
 	if [ "$CSD" = "$want" ]; then echo "ok   mode=$mode mac=$mac own=$own -> $CSD"; else echo "FAIL mode=$mode mac=$mac own=$own -> $CSD (want $want)"; fail=1; fi
