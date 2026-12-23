@@ -25,9 +25,10 @@ wsbsd_wifi_start()
 	  while [ $t -lt 20 ]; do
 		sleep 3; t=$((t + 1))
 		for parent in $(sysctl -n net.wlan.devices 2>/dev/null); do
-			for w in $(ifconfig -l | tr ' ' '\n' | grep '^wlan'); do ifconfig $w 2>/dev/null | grep -q "parent interface: $parent" && continue 2; done
-			n=0; while ifconfig wlan$n >/dev/null 2>&1; do n=$((n + 1)); done; ifn=wlan$n
-			ifconfig $ifn create wlandev $parent >/dev/null 2>&1 || continue
+			# darwinator names the interface en0, en1 ... when it arrives (a Mac has no wlan0): find it by its parent card, not by a name
+			for w in $(ifconfig -l); do ifconfig $w 2>/dev/null | grep -q "parent interface: $parent" && continue 2; done
+			ifn=$(ifconfig wlan create wlandev $parent 2>/dev/null) || continue
+			[ -n "$ifn" ] || continue
 			ifconfig $ifn up >/dev/null 2>&1
 			pgrep -qf "wpa_supplicant.*-i $ifn" || wpa_supplicant -B -s -i $ifn -c $CONF -f /var/log/wpa_supplicant.log >/dev/null 2>&1
 			( until ifconfig $ifn 2>/dev/null | grep -q "status: associated"; do sleep 2; done; dhclient $ifn >/dev/null 2>&1 ) &
@@ -37,7 +38,7 @@ wsbsd_wifi_start()
 	( sleep 45; R=/var/log/wsbsd_wifi.log
 	  { echo "== Wi-Fi report $(date '+%H:%M:%S')"; echo "-- net.wlan.devices: $(sysctl -n net.wlan.devices 2>&1)"
 	    echo "-- interfaces"; ifconfig -a | grep -E '^[a-z]|ether|inet |status|ssid|parent' 
-	    echo "-- wpa_supplicant"; pgrep -lf wpa_supplicant; for w in $(ifconfig -l | tr ' ' '\n' | grep '^wlan'); do echo "wlan: $w"; wpa_cli -p /var/run/wpa_supplicant -i $w status 2>&1 | head -8; echo "scan results:"; wpa_cli -p /var/run/wpa_supplicant -i $w scan_results 2>&1 | head -12; done
+	    echo "-- wpa_supplicant"; pgrep -lf wpa_supplicant; for w in $(ifconfig -l | tr ' ' '\n' | grep -v '^lo'); do ifconfig $w 2>/dev/null | grep -q 'parent interface' || continue; echo "wlan: $w"; wpa_cli -p /var/run/wpa_supplicant -i $w status 2>&1 | head -8; echo "scan results:"; wpa_cli -p /var/run/wpa_supplicant -i $w scan_results 2>&1 | head -12; done
 	    echo "-- wpa_supplicant.log"; tail -25 /var/log/wpa_supplicant.log 2>&1
 	    echo "-- kernel (wlan / iwlwifi / firmware)"; dmesg | grep -i -E 'wlan|iwlwifi|iwm|rtw|firmware|80211' | tail -25
 	    echo "-- loaded wifi modules"; kldstat | grep -i -E 'wlan|iwl|iwm|rtw|ath|if_'; } > $R 2>&1 ) &
