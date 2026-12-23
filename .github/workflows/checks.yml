@@ -15,6 +15,8 @@ jobs:
         run: sh test/rescue-check.sh
       - name: The choice of the default sound card
         run: sh test/sound-pick.sh
+      - name: The choice of the CarbonCore server (the Mac's coreservicesd or ours)
+        run: sh test/coreservicesd-switch.sh
       - name: The feature flag files of the image (written from our table, not copied from a Mac)
         run: sh test/featureflags.sh
       - name: the font switch of the rc script
