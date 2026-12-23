@@ -397,6 +397,8 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		[ -x "$WORK/darwin-out/windowmanager/out/WindowManager" ] && install -m 755 "$WORK/darwin-out/windowmanager/out/WindowManager" "$ROOT/usr/libexec/pearos/WindowManager" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/windowmanager/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: WindowManager was not built"	# the Dock's NSXPC peer com.apple.windowmanager.external and "click wallpaper to reveal desktop" (docs/development/DESKTOP-REVEAL.md): RunAtLoad, as the user
 		# the view-service broker (ViewBridgeAuxiliary) and the Quick Look jobs (QuickLookUIService, quicklookd, ui.helper, ThumbnailsAgent): jobs of the Mach launchd whose programs are Apple's own, from the cache disk (macdeps/framework-resources.sh); on demand, as the user (docs/development/QUICKLOOK.md)
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/viewbridge/launchd/*.plist "$D_DIR"/darwin/quicklook/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no Quick Look / ViewBridge job plists in d"
+		# the input method chain (InputMethodKit launch agent, Text Input Switcher, the services a text view asks for): Edit > Emoji & Symbols is TISLaunchCharacterPalette -> imklaunchagent -> Launch Services -> CharacterPalette
+		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/inputmethodkit/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no inputmethodkit job plists in d (no input method / Character Palette launch)"
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/appkit-xpc/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no appkit-xpc job in d (NSOpenPanel has no view service)"	# the open / save panel service (Apple's bundle from the cache disk, copied to /tmp/big/appkit-xpc by rc.d/wsbsd_macdeps)
 		# powerd (d/darwin/powerd): com.apple.PowerManagement.control, the battery of FreeBSD's ACPI for the IOKit.framework of the Mac programs (IOPS, IOPM assertions); rc.d/wsbsd_macstack then leaves out the stand-in
 		if [ -x "$WORK/darwin-out/powerd/out/powerd" ]; then
@@ -463,6 +465,11 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
 		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
 		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built (SDK ${FC_SDK:-26.0})"
+		# the launchers section above put the Finder's place openers (Open-Computer ... at Finder.app/Contents/Applications, as on the Mac) into the old Finder.app: the rm -rf just before took
+		# them away (ISO 46 had no Finder.app/Contents/Applications), so they are copied again into the new bundle
+		if [ -d "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" ]; then
+			cp -R "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" "$ROOT/System/Library/CoreServices/Finder.app/Contents/Applications" && echo "Finder place openers installed"
+		else echo "NOTE: no Finder place openers in $WORK/ln-out (the launchers did not build)"; fi
 	else echo "ERROR: the Cocoa Finder did not build (see $WORK/fc.log); the image has no other Finder"; tail -15 "$WORK/fc.log" 2>/dev/null; exit 1; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
