@@ -554,6 +554,7 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_mdns" 
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_launchd" "$ROOT/$d/rc.d/wsbsd_launchd"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_machrun" "$ROOT/$d/rc.d/wsbsd_machrun"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macdeps" "$ROOT/$d/rc.d/wsbsd_macdeps"; done
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_nomac" "$ROOT/$d/rc.d/wsbsd_nomac"; done	# off by default: runs our launchd in a no-Apple root (/usr/share/pearos/nomac-root) when there is no cache disk
 # APPLE_CMDS=DIR (default: unset, the FreeBSD commands only): the tree made on macOS by github.com/pearOS-bsd/cmds (tools/stage.py: DIR/root and DIR/root.list).
 # Installed beside FreeBSD's commands, never over them (rc and the boot use FreeBSD's); rc.d/wsbsd_applecmds puts them first in the PATH of login shells once Mach-O runs.
 if [ -n "$APPLE_CMDS" ]; then
