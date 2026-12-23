@@ -86,6 +86,14 @@ wsbsd_macdeps_start()
 			mkdir -p "/tmp/big/sl/Services/${f%/*}" && ln -sf "/System/Volumes/System/Library/Services/$f" "/tmp/big/sl/Services/$f"
 		done
 	fi
+	# the system trust store of the Mac (macdeps/system-resources.sh): trustd (Security repository) reads Anchors/ (290 anchors), Anchors.plist (types and policy limits) and the Valid snapshot from
+	# Certificates.bundle/Contents/Resources as Apple's does.  The image has the open 158 roots (type system); with the disk the files of the Mac take their place (links to the read-only disk).
+	# Without the disk the 119 custom anchors (limits to Apple policies) and the 13 test anchors are absent, and so is the Valid snapshot (docs TRUSTD-SECD.md section 12)
+	TR=/System/Volumes/System/Library/Security/Certificates.bundle/Contents/Resources; TT=/tmp/big/sl/Security/Certificates.bundle/Contents/Resources
+	if [ -d $TR/Anchors ] && [ -f $TR/Anchors.plist ] && [ -d $TT ]; then
+		for f in $(ls $TR); do rm -rf "$TT/$f"; ln -sf "$TR/$f" "$TT/$f"; done
+		mdlog "trust store of the Mac: $(ls $TR/Anchors | wc -l | tr -d ' ') anchors"
+	fi
 	# the Mac's coreservicesd (macdeps/system-resources.sh): rc.d/wsbsd_macstack runs it instead of the stand-in when it is there.  OFF by default: with it lsd waits for an answer of
 	# coreservicesd that does not come and the Dock has no icons (2026-12-01)
 	{ [ "$wsbsd_coreservicesd_enable" = AUTO ] || checkyesno wsbsd_coreservicesd_enable; } && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
