@@ -339,15 +339,26 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DI
 		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
 	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
 else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
-# trustd (github.com/pearOS-bsd/Security: Apple's trust daemon, upstream/apple-Security, built unmodified): /usr/libexec/trustd, the system anchors
-# (/System/Library/Security/Certificates.bundle) and the jobs com.apple.trustd + com.apple.trustd.agent in /usr/libexec/pearos/jobs, which wsbsd_macstack loads
-# into the launchd of d (on demand: the Mach Security.framework asks for com.apple.trustd).  Needs dyld's build tree (header tree in $WORK/oss) and llvm21.
+# The Security repository (github.com/pearOS-bsd/Security: Apple's trust and keychain daemons, upstream/apple-Security, built unmodified) gives three programs, each with its
+# launchd job in /usr/libexec/pearos/jobs, which wsbsd_macstack loads into the launchd of d (the Mach Security.framework asks for the services by name):
+#   trustd     /usr/libexec/trustd   com.apple.trustd, com.apple.trustd.agent   the system anchors in /System/Library/Security/Certificates.bundle
+#   secd       /usr/libexec/secd     com.apple.secd (com.apple.securityd.xpc ...)  the data protection keychain (SecItem*), a job of the console user, started on demand
+#   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains
+# Needs dyld's build tree (header tree in $WORK/oss) and llvm21; securityd also needs the IOKit repository (IOKitUser's power headers) and a few more open source trees (fetch-sources.sh).
 SEC_DIR=$(pear_repo Security "$SECURITY_DIR") || SEC_DIR=""
 if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -x /usr/local/llvm21/bin/ld64.lld ]; then
-	if SDK_WORK="$WORK/oss" PATH="/usr/local/llvm21/bin:$PATH" sh "$SEC_DIR/build.sh" "$WORK/sec-out" >"$WORK/sec.log" 2>&1 && [ -x "$WORK/sec-out/trustd" ] && sh "$SEC_DIR/install.sh" "$WORK/sec-out" "$ROOT" >>"$WORK/sec.log" 2>&1; then
-		echo "trustd built ($(ls "$ROOT/System/Library/Security/Certificates.bundle/Contents/Resources/Anchors" | wc -l | tr -d ' ') anchors)"
+	SECENV="SDK_WORK=$WORK/oss PATH=/usr/local/llvm21/bin:$PATH"
+	if env $SECENV sh "$SEC_DIR/build.sh" "$WORK/sec-out" >"$WORK/sec.log" 2>&1 && [ -x "$WORK/sec-out/trustd" ]; then
+		# secd links against the objects build.sh made; it is optional (an image without it keeps the Mac's -25291 for SecItem*)
+		env $SECENV sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd.log" 2>&1 && [ -x "$WORK/sec-out/secd" ] && echo "secd built" || { echo "NOTE: secd did not build (see $WORK/secd.log): SecItemAdd answers -25291 (no com.apple.securityd.xpc)"; tail -5 "$WORK/secd.log"; }
+		if [ -n "$IOKIT_DIR" ] && [ -d "$IOKIT_DIR/upstream/IOKitUser" ] && env $SECENV sh "$SEC_DIR/securityd/fetch-sources.sh" "$WORK/oss" >"$WORK/securityd.log" 2>&1 \
+			&& env $SECENV IOKITUSER="$IOKIT_DIR/upstream/IOKitUser" sh "$SEC_DIR/securityd/build.sh" "$WORK/sec-out/securityd-out" >>"$WORK/securityd.log" 2>&1 && [ -x "$WORK/sec-out/securityd-out/securityd" ]; then echo "securityd built"
+		else echo "NOTE: securityd did not build (see $WORK/securityd.log): the file keychains (SecKeychain*) have no daemon"; tail -5 "$WORK/securityd.log" 2>/dev/null; fi
+		if sh "$SEC_DIR/install.sh" "$WORK/sec-out" "$ROOT" >>"$WORK/sec.log" 2>&1; then
+			echo "trustd built ($(ls "$ROOT/System/Library/Security/Certificates.bundle/Contents/Resources/Anchors" | wc -l | tr -d ' ') anchors)"
+		else echo "NOTE: Security/install.sh failed (see $WORK/sec.log)"; tail -5 "$WORK/sec.log"; fi
 	else echo "NOTE: trustd did not build (see $WORK/sec.log): the Mac's Security.framework answers -26276 to SecTrustEvaluate"; tail -5 "$WORK/sec.log"; fi
-else echo "NOTE: trustd not built (needs the Security repository, dyld's build tree and llvm21)"; fi
+else echo "NOTE: trustd, secd and securityd not built (need the Security repository, dyld's build tree and llvm21)"; fi
 # com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 	if (cd "$D_DIR/darwin/launchd" && make clean >/dev/null 2>&1; make >"$WORK/launchd.log" 2>&1); then
@@ -548,7 +559,7 @@ pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _cor
 # the account trustd runs as, with the Mac's name and ids (dscl: _trustd 282, home /var/empty, shell /usr/bin/false); Security/install.sh made its data vault in /private/var/protected/trustd
 pw -R "$ROOT" groupshow _trustd >/dev/null 2>&1 || pw -R "$ROOT" groupadd _trustd -g 282
 pw -R "$ROOT" usershow _trustd >/dev/null 2>&1 || pw -R "$ROOT" useradd _trustd -u 282 -g 282 -c trustd -d /var/empty -s /usr/bin/false
-[ -x "$ROOT/usr/libexec/trustd" ] && [ -f "$SEC_DIR/tests/install-check.sh" ] && { sh "$SEC_DIR/tests/install-check.sh" "$ROOT" | grep -v "^ok" || true; }	# prints only what is wrong
+[ -x "$ROOT/usr/libexec/trustd" ] && [ -f "$SEC_DIR/tests/install-check.sh" ] && { sh "$SEC_DIR/tests/install-check.sh" "$ROOT" | grep -v "^ok" || true; }	# also secd and securityd, when they were built	# prints only what is wrong
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
