@@ -5,6 +5,7 @@
 #   SKIP_SOFTWARE=1       the software (GNUstep stack, WindowServer, apps) is already built and installed under /usr/local
 #   Glass path (Liquid Glass of AppKit), ON by default since 2026-12-07: dyld is built with the extended version map (DYLD_VERSIONMAP_EXTRA=0 builds the old table), the Finder is linked with SDK 26.0
 #   (FC_SDK=14.0 links the classic Finder), the rc script macdesktop touches /tmp/ca-defer (macdesktop_ca_defer="NO" in rc.conf turns that off).  Which programs it reaches: docs/development/FINDER-PIXEL-DIFF.md 'Glass path in the ISO'
+#   PEAR_BASE=freebsd     build on FreeBSD's release tarballs instead of pearOS's own base and kernel (default pearos: github.com/pearOS-bsd/base; docs development/BASE.md)
 # The result: pearOS-UltraC0re-<arch>-<YY.MM>.iso (the year and month of the build; PEAROS_VERSION overrides), UEFI, Ploader first, FreeBSD's loader without screens, then the window server.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -129,11 +130,33 @@ cc -O2 -o /usr/local/bin/evdevprobe "$HERE/src/evdevprobe.c" 2>"$WORK/evdevprobe
 install -d /usr/local/sbin; cc -O2 -I"$WS/sdk/include" -o /usr/local/sbin/spctl "$HERE/src/spctl.c" "$WS/sdk/src/xattr.c"
 
 echo "== 2. FreeBSD $REL base and kernel"
-for s in base kernel; do
-	[ -f "$WORK/$s.txz" ] || fetch -q -o "$WORK/$s.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/$s.txz" || fetch -q -o "$WORK/$s.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/$s.txz"
-	tar -xpf "$WORK/$s.txz" --no-fflags -C "$ROOT"
-done
-python3 "$HERE/tools/patch_vt_logo.py" "$ROOT/boot/kernel/kernel" "$ROOT/boot/kernel/kernel" "$WSRV_DIR/src/splash_pear.inc" || echo "NOTE: the boot logo of the kernel was not changed"
+# PEAR_BASE=pearos (the default): base.txz and kernel.txz that pearOS builds from FreeBSD source (github.com/pearOS-bsd/base: our src.conf, kernel PEAROS and
+# boot logo), from that repository's release, checked against data/base.sha256.  PEAR_BASE=freebsd: FreeBSD's release tarballs, the logo patched into the
+# kernel binary.  data/base.tag names the release.  PEAR_BASE_DIR=dir takes the tarballs from a directory (checked the same way).
+PEAR_BASE="${PEAR_BASE:-pearos}"
+case "$ARCH" in amd64) BASEARCH=amd64 ;; *) BASEARCH=arm64 ;; esac
+case "$PEAR_BASE" in
+pearos)
+	BASE_TAG="$(cat "$HERE/data/base.tag")"; OWN="$WORK/base-own/$BASE_TAG"; mkdir -p "$OWN"
+	for s in base kernel src; do
+		f="$s-$BASEARCH.txz"
+		sum="$(awk -v f="$f" '$2 == f {print $1}' "$HERE/data/base.sha256")"
+		[ -n "$sum" ] || { echo "data/base.sha256 has no $f (PEAR_BASE=freebsd builds on FreeBSD's release)"; exit 1; }
+		if [ -n "$PEAR_BASE_DIR" ]; then cp "$PEAR_BASE_DIR/$f" "$OWN/$f"
+		elif [ ! -f "$OWN/$f" ]; then fetch -q -o "$OWN/$f" "https://github.com/pearOS-bsd/base/releases/download/$BASE_TAG/$f" || { echo "pearOS base $BASE_TAG: $f could not be fetched"; exit 1; }; fi
+		[ "$(sha256 -q "$OWN/$f")" = "$sum" ] || { echo "image check failed: $f of pearOS base $BASE_TAG is not the pinned file"; rm -f "$OWN/$f"; exit 1; }
+	done
+	for s in base kernel; do tar -xpf "$OWN/$s-$BASEARCH.txz" --no-fflags -C "$ROOT"; done
+	;;
+freebsd)
+	for s in base kernel; do
+		[ -f "$WORK/$s.txz" ] || fetch -q -o "$WORK/$s.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/$s.txz" || fetch -q -o "$WORK/$s.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/$s.txz"
+		tar -xpf "$WORK/$s.txz" --no-fflags -C "$ROOT"
+	done
+	python3 "$HERE/tools/patch_vt_logo.py" "$ROOT/boot/kernel/kernel" "$ROOT/boot/kernel/kernel" "$WSRV_DIR/src/splash_pear.inc" || echo "NOTE: the boot logo of the kernel was not changed"
+	;;
+*) echo "PEAR_BASE must be pearos or freebsd"; exit 1 ;;
+esac
 rm -rf "$ROOT/usr/lib32" "$ROOT/usr/tests" "$ROOT/usr/share/doc" "$ROOT/usr/share/examples" "$ROOT/usr/share/games" "$ROOT/usr/share/man" "$ROOT/usr/share/info" "$ROOT/usr/include" "$ROOT/usr/lib/clang" "$ROOT/usr/share/dtrace" "$ROOT/usr/share/sendmail" "$ROOT/usr/share/openssl"
 # the glyphs of pearOS (GLYPHS=own, the default): the catalogue (data), the licence text and the pointer to the source; wsbsd_macdeps links it in place of Apple's Assets.car at boot
 if [ "$GLYPHS" != apple ]; then
@@ -217,7 +240,9 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_kbdlig
 # the kernel module of the Clevo keyboard backlight (clevo_dchu, the DCHU ACPI device CLV0001): built against the kernel sources of the image's release (src.txz, only usr/src/sys is unpacked), the build machine need not have /usr/src
 # the kernel modules written for pearOS live in their own repositories (github.com/pearOS-bsd/virtio, github.com/pearOS-bsd/clevo_wmi): fetched here, at the branch or tag in PEAR_VIRTIO_REF / PEAR_CLEVO_REF (default main)
 SYSDIR=/usr/src/sys
-if [ ! -d "$SYSDIR/dev/acpica" ]; then
+if [ "$PEAR_BASE" = pearos ]; then	# the sources of exactly the kernel in the image
+	SYSDIR="$OWN/sys/usr/src/sys"; rm -rf "$OWN/sys"; mkdir -p "$OWN/sys"; tar -xf "$OWN/src-$BASEARCH.txz" -C "$OWN/sys"
+elif [ ! -d "$SYSDIR/dev/acpica" ]; then
 	SYSDIR="$WORK/src/usr/src/sys"
 	if [ ! -d "$SYSDIR/dev/acpica" ]; then
 		mkdir -p "$WORK/src"; [ -f "$WORK/src.txz" ] || fetch -q -o "$WORK/src.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/src.txz" || fetch -q -o "$WORK/src.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/src.txz" || true
