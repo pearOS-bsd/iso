@@ -17,6 +17,13 @@ writable_cmd="wsbsd_overlay_writable"
 wsbsd_overlay_start()
 {
 	mkdir -p /var/run
+	# /var/db/timezone as on a Mac (/var is in memory): the zone files of the image (/usr/share/zoneinfo.default, iso/tools/tzdata.sh) under
+	# tz/<version>.1.0/zoneinfo, and the link zoneinfo to it.  CoreFoundation and the Mac's libc read them there; /etc/localtime links into it.
+	Z=/usr/share/zoneinfo.default
+	if [ -f "$Z/+VERSION" ]; then
+		v=$(cat "$Z/+VERSION").1.0
+		mkdir -p /var/db/timezone/tz/$v && cp -R "$Z" /var/db/timezone/tz/$v/zoneinfo && ln -sfn /var/db/timezone/tz/$v/zoneinfo /var/db/timezone/zoneinfo
+	fi
 	sysctl -q kern.coredump=0	# a crashing Mac program would write a core file of 500 MB into /var, which is memory
 	[ -s /var/run/resolv.conf ] || printf 'nameserver 10.0.2.3\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /var/run/resolv.conf
 	mount | grep -q " on /Volumes " || mount -t tmpfs -o mode=1777 tmpfs /Volumes 2>/dev/null
