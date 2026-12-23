@@ -547,6 +547,17 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_mdns" 
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_launchd" "$ROOT/$d/rc.d/wsbsd_launchd"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_machrun" "$ROOT/$d/rc.d/wsbsd_machrun"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macdeps" "$ROOT/$d/rc.d/wsbsd_macdeps"; done
+# APPLE_CMDS=DIR (default: unset, the FreeBSD commands only): the tree made on macOS by github.com/pearOS-bsd/cmds (tools/stage.py: DIR/root and DIR/root.list).
+# Installed beside FreeBSD's commands, never over them (rc and the boot use FreeBSD's); rc.d/wsbsd_applecmds puts them first in the PATH of login shells once Mach-O runs.
+if [ -n "$APPLE_CMDS" ]; then
+	[ -x "$APPLE_CMDS/root/bin/ls" ] && [ -f "$APPLE_CMDS/root.list" ] || { echo "APPLE_CMDS=$APPLE_CMDS is not a tree of cmds' stage.py (root/, root.list)"; exit 1; }
+	install -d "$ROOT/usr/libexec/pearos/apple-cmds" "$ROOT/usr/share/doc/pearos"
+	tar -C "$APPLE_CMDS/root" -cf - . | tar -C "$ROOT/usr/libexec/pearos/apple-cmds" -xpf -
+	install -m 644 "$APPLE_CMDS/root.list" "$ROOT/usr/share/doc/pearos/apple-cmds.list"
+	[ -f "$APPLE_CMDS/COPYING.bash" ] || { echo "APPLE_CMDS: the licence of bash (COPYING.bash) is missing"; exit 1; }	# bash is GPL
+	{ echo "bash (/bin/bash, /bin/sh) is under the GNU GPL; source: https://github.com/pearOS-bsd/cmds (upstream/bash)"; cat "$APPLE_CMDS/COPYING.bash"; } > "$ROOT/usr/share/doc/pearos/BASH-LICENSE.txt"
+	for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_applecmds" "$ROOT/$d/rc.d/wsbsd_applecmds"; done
+fi
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_wifi" "$ROOT/$d/rc.d/wsbsd_wifi"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_bluetooth" "$ROOT/$d/rc.d/wsbsd_bluetooth"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_gpu" "$ROOT/$d/rc.d/wsbsd_gpu"; done
