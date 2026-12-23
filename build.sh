@@ -577,18 +577,38 @@ for d in etc private/etc; do cp "$ROOT/usr/share/zoneinfo/UTC" "$ROOT/$d/localti
 for need in "$ROOT/usr/local/share/icu" "$ROOT/etc/localtime" "$ROOT/usr/local/lib/libicudata.so.76"; do [ -e "$need" ] || { echo "image check failed, missing: $need"; exit 1; }; done
 grep -E '^ttyv0' "$ROOT/etc/ttys" | grep -qE '[[:space:]]off([[:space:]]|$)' || { echo "image check failed: ttyv0 still has a getty"; grep -E '^ttyv0' "$ROOT/etc/ttys"; exit 1; }
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
-# the data of /usr/share that the Mac's libraries read (ICU's break iterators and collation: icudt*.dat, CoreNLP's language identifier: langid.inv; without them Spotlight
-# aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed): Apple's files, on the cache disk (macdeps/system-resources.sh); the skeleton's empty
-# directories become links to it (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image)
-for d in icu langid; do rm -rf "$ROOT/usr/share/$d"; ln -s "/System/Volumes/usr/share/$d" "$ROOT/usr/share/$d"; done
-# ICU_DATA_OURS=1: ICU's data file is ours (thirdparty/icu, built from Apple's open ICU source by CI, release icu-78.1), a real directory in the image, not
-# Apple's file on the cache disk.  ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it.
-if [ -n "${ICU_DATA_OURS:-}" ]; then
+# the data of /usr/share that the Mac's libraries read: ICU's data (icudt*.dat: break iterators, collation, time zone rules; icutzformat.txt) and CoreNLP's language identifier
+# (langid.inv; without it Spotlight aborted in LanguageIdentifier.c and crashed in ubrk_first when text was typed).  The skeleton's empty directories become links to
+# the cache disk (after the last desymlink, which drops dangling links: the target is on the cache disk, not in the image).
+# ICU_DATA=own (the default): ICU's data is ours, a real directory in the image: thirdparty/icu builds it from Apple's open ICU source (release icu-78.1, checked item by item
+# against Apple's file in thirdparty/icu/tests/datcompare.py).  ICU_DATA=mac: the owner's Mac file from the cache disk (macdeps/system-resources.sh ICU_FROM_MAC=1), for comparing.
+# ICU_DATA_TARBALL=<file> uses a local copy of icu-data-78.1.tar.gz instead of downloading it (the SHA-256 of icudt78l.dat is checked either way: the build is reproducible).
+ICU_DATA="${ICU_DATA:-own}"
+ICU_DAT_SHA256=c68203a5b6f9403fd986c4ed4ecfbf61b37c278a64e436a46a76982b5e4244a7
+case "$ICU_DATA" in
+	own|mac) ;;
+	*) echo "ICU_DATA must be own or mac"; exit 1 ;;
+esac
+rm -rf "$ROOT/usr/share/langid"; ln -s /System/Volumes/usr/share/langid "$ROOT/usr/share/langid"
+rm -rf "$ROOT/usr/share/icu"
+if [ "$ICU_DATA" = mac ]; then
+	ln -s /System/Volumes/usr/share/icu "$ROOT/usr/share/icu"
+else
 	icut="${ICU_DATA_TARBALL:-$WORK/icu-data-78.1.tar.gz}"
 	[ -f "$icut" ] || curl -fsSL --retry 3 -o "$icut" https://github.com/pearOS-bsd/thirdparty/releases/download/icu-78.1/icu-data-78.1.tar.gz || { echo "ICU data download failed"; exit 1; }
-	rm -f "$ROOT/usr/share/icu"; tar -C "$ROOT/usr/share" -xzf "$icut" icu
-	[ -s "$ROOT/usr/share/icu/icudt78l.dat" ] || { echo "image check failed: icudt78l.dat missing from the ICU data tarball"; exit 1; }
+	mkdir -p "$ROOT/usr/share"; tar -C "$ROOT/usr/share" -xzf "$icut" icu
+	[ -s "$ROOT/usr/share/icu/icudt78l.dat" ] && [ -s "$ROOT/usr/share/icu/icutzformat.txt" ] || { echo "image check failed: icudt78l.dat or icutzformat.txt missing from the ICU data tarball"; exit 1; }
+	icusum="$(sha256 -q "$ROOT/usr/share/icu/icudt78l.dat" 2>/dev/null || sha256sum "$ROOT/usr/share/icu/icudt78l.dat" | cut -d' ' -f1)"
+	[ "$icusum" = "$ICU_DAT_SHA256" ] || { echo "image check failed: icudt78l.dat is not the pinned file ($icusum)"; exit 1; }
 fi
+# FEATUREFLAGS=own (the default): /System/Library/FeatureFlags is written from data/featureflags/flags.tsv (the observed names and states of macOS 26.7.2, tools/featureflags.py),
+# not copied from the cache disk.  FEATUREFLAGS=mac: the image leaves the directory empty and rc.d/wsbsd_macdeps takes the Mac's files from the disk (wsbsd_featureflags=mac).
+FEATUREFLAGS="${FEATUREFLAGS:-own}"
+case "$FEATUREFLAGS" in
+	own) python3 "$HERE/tools/featureflags.py" gen "$HERE/data/featureflags" "$ROOT/System/Library/FeatureFlags" || { echo "feature flags failed"; exit 1; } ;;
+	mac) ;;
+	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
+esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
