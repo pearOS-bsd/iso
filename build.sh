@@ -637,6 +637,20 @@ case "$FEATUREFLAGS" in
 	mac) ;;
 	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
 esac
+# CACHE_LIBS=own: the open-source libraries of the dyld cache built by pearOS (thirdparty/cache-libs, release cache-libs) go to /usr/local/lib/pear-cache-libs; rc.conf
+# wsbsd_cachelibs="own" makes the Mac programs of the desktop load them instead of the cache's (DYLD_LIBRARY_PATH).  CACHE_LIBS=mac (the default): not in the image.
+# CACHE_LIBS_TARBALL=<file> uses a local copy of cache-libs-x86_64.tar.gz.  libsqlite3 is left out: Apple's private sqlite3 calls are still missing from ours.
+case "${CACHE_LIBS:-mac}" in
+	mac) ;;
+	own)
+		clt="${CACHE_LIBS_TARBALL:-$WORK/cache-libs-x86_64.tar.gz}"
+		[ -f "$clt" ] || curl -fsSL --retry 3 -o "$clt" https://github.com/pearOS-bsd/thirdparty/releases/download/cache-libs/cache-libs-x86_64.tar.gz || { echo "cache-libs download failed"; exit 1; }
+		mkdir -p "$ROOT/usr/local/lib/pear-cache-libs"
+		tar -C "$ROOT/usr/local/lib/pear-cache-libs" -xzf "$clt"
+		rm -f "$ROOT/usr/local/lib/pear-cache-libs/usr/lib/libsqlite3.dylib"
+		[ -s "$ROOT/usr/local/lib/pear-cache-libs/usr/lib/libz.1.dylib" ] || { echo "image check failed: cache-libs missing"; exit 1; } ;;
+	*) echo "CACHE_LIBS must be own or mac"; exit 1 ;;
+esac
 # FONTS=own (the default): the fonts of pearOS-bsd/fonts (renamed OFL fonts): /System/Library/Fonts gets them under Apple's file and PostScript names (what Apple's CoreText asks for),
 # /Library/Fonts the Bucharest family, usr/share/doc/pearos/fonts the licences.  FONTS=none leaves the directories empty (the Mac's fonts from the cache disk are then the only ones).
 FONTS="${FONTS:-own}"
