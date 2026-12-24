@@ -127,6 +127,8 @@ wsbsd_macdeps_start()
 	for k in Frameworks PrivateFrameworks; do
 		[ -d /System/Volumes/System/Library/$k ] || continue
 		( cd /System/Volumes/System/Library/$k && find . -type f ) | sed "s,^\./,," | while read -r f; do
+			# csparser.bundle is our own (Security repository): a cache disk made before macdeps stopped copying Apple's one must not take its place
+			case "$f" in Security.framework/Versions/A/PlugIns/csparser.bundle/*) B="/tmp/big/sl/$k/Security.framework/Versions/A/PlugIns/csparser.bundle/Contents/MacOS/csparser"; [ -f "$B" ] && [ ! -L "$B" ] && continue ;; esac
 			mkdir -p "/tmp/big/sl/$k/${f%/*}" && ln -sf "/System/Volumes/System/Library/$k/$f" "/tmp/big/sl/$k/$f"
 			# the image's frameworks have real directories (no links) for Resources and Versions/Current: NSBundle looks there (RenderBox's default.metallib), so the file goes there too
 			case "$f" in *.framework/Versions/*/Resources/*) fw="${f%%.framework/*}.framework"; rest="${f#*.framework/Versions/*/Resources/}"
