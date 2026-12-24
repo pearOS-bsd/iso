@@ -449,10 +449,9 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
 		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
 		# Spotlight (d darwin/fseventsd and darwin/mds): the jobs com.apple.fseventsd and com.apple.metadata.mds as the Mac's launchd plists have them, both root and started at load.  mds indexes the running
-		# system in memory (docs/development/MDS.md); Apple's mdfind, mdls, mdutil and mdimport come from the owner's Mac (macdeps) through the links below
+		# system in memory (docs/development/MDS.md); Apple's mdfind, mdls, mdutil and mdimport come from the owner's Mac (macdeps) through links made near the end (after desymlink)
 		for n in fseventsd mds; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built: no Spotlight"; done
 		[ -x "$WORK/darwin-out/mds/out/mdworker" ] && install -m 755 "$WORK/darwin-out/mds/out/mdworker" "$ROOT/usr/libexec/pearos/mdworker"	# runs the importers of the owner's Mac (/System/Library/Spotlight, macdeps)
-		install -d "$ROOT/usr/bin"; for n in mdfind mdls mdutil mdimport; do ln -sfn /System/Volumes/usr/bin/$n "$ROOT/usr/bin/$n"; done
 		# cfprefsd has no stand-in: without it every CFPreferences call of a program of the Mac waits, so an image without ours is not made (PEAR_ALLOW_PARTIAL=1 overrides)
 		[ -x "$ROOT/usr/libexec/pearos/cfprefsd" ] || [ -n "$PEAR_ALLOW_PARTIAL" ] || { echo "ERROR: cfprefsd was not built (see $WORK/darwin.log)"; exit 1; }
 		# secinitd and containermanagerd have no stand-in either: libsecinit of every program with the App Sandbox entitlement (QuickLookUIHelper, TextEdit, ...) aborts in its initialiser without com.apple.secinitd
@@ -760,6 +759,8 @@ case "$FONTS" in
 	*) echo "FONTS must be own or none"; exit 1 ;;
 esac
 # the medium is read-only: the resolver file lives in memory (dhclient writes it; wsbsd_overlay gives it the name servers of public DNS when the network does not). After the last desymlink, which drops a link whose target does not exist yet
+# Apple's Spotlight tools are on the cache disk: the links dangle in the image, so they are made after desymlink (which removed them)
+[ -x "$ROOT/usr/libexec/pearos/mds" ] && install -d "$ROOT/usr/bin" && for n in mdfind mdls mdutil mdimport; do ln -sfn /System/Volumes/usr/bin/$n "$ROOT/usr/bin/$n"; done
 # the local time zone: a link into /var/db/timezone as on a Mac (CoreFoundation takes the zone's name from it); UTC until the owner chooses
 for d in etc private/etc; do [ -d "$ROOT/$d" ] && ln -sfn /var/db/timezone/zoneinfo/UTC "$ROOT/$d/localtime"; done
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done

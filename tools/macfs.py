@@ -142,7 +142,7 @@ def verify(root, manifest, replaced=None):
         for x in dn + fn:
             q = os.path.join(dp, x)[len(root):]
             # build.sh makes these links on purpose (the time zone, the resolver, the short names of the cache's libraries)
-            if os.path.islink(os.path.join(dp, x)) and not (q.startswith("/usr/local/lib/pear-cache-libs/") or q.replace("/private", "", 1) in ("/etc/localtime", "/etc/resolv.conf")): links.append(q)
+            if os.path.islink(os.path.join(dp, x)) and not (q.startswith("/usr/local/lib/pear-cache-libs/") or q.replace("/private", "", 1) in ("/etc/localtime", "/etc/resolv.conf") or q.startswith("/usr/bin/md")): links.append(q)
     if links:
         print("SYMLINKS (%d), for example:" % len(links)); [print("  " + l) for l in links[:15]]; bad = 1
     dirs = [(p) for t, _, p, _ in all_entries(manifest) if t == "d"]
