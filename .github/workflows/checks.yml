@@ -25,6 +25,8 @@ jobs:
         run: sh test/tzdata.sh
       - name: The language identification data (ours by default, the Mac's with LANGID=mac)
         run: sh test/langid.sh
+      - name: No image without secinitd and containermanagerd (sandboxed programs abort without them)
+        run: sh test/sandbox-daemons.sh
       - name: cfprefsd is ours, the Mac's is not used
         run: sh test/cfprefsd-ours.sh
       - name: the font switch of the rc script
