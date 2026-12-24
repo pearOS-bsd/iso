@@ -381,6 +381,17 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DI
 		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
 	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
 else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
+# configd: Apple's, built from the open source with its plug-ins and IPConfiguration (SystemConfiguration/configd); rc.d/wsbsd_macstack runs it in place of the stand-in
+LSYS_CFG=$(pear_repo libsystem "$LIBSYSTEM_DIR") || LSYS_CFG=""
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$LSYS_CFG" ] && [ -n "$SC_DIR" ] && [ -f "$SC_DIR/configd/build.sh" ]; then
+	CFW="$WORK/cfgw"; rm -rf "$CFW" "$WORK/configd-out"; mkdir -p "$CFW"; put "$SC_DIR" "$CFW/SystemConfiguration"; ln -s "$SDK_DIR" "$CFW/SDK"; ln -s "$LSYS_CFG" "$CFW/libsystem"
+	if IOKIT="$IOKIT_DIR" SDK_WORK="$WORK/oss" sh "$CFW/SystemConfiguration/configd/build.sh" "$WORK/configd-out" >"$WORK/configd.log" 2>&1 && [ -x "$WORK/configd-out/configd" ]; then
+		C="$ROOT/usr/libexec/pearos/configd-data"; mkdir -p "$C" "$ROOT/usr/libexec/pearos/jobs" "$ROOT/Library/Preferences/SystemConfiguration"
+		install -m 755 "$WORK/configd-out/configd" "$ROOT/usr/libexec/configd"
+		cp -R "$WORK/configd-out/SystemConfiguration" "$C/"; cp "$WORK/configd-out/SystemConfiguration.framework-Resources/NetworkConfiguration.plist" "$C/"
+		install -m 644 "$CFW/SystemConfiguration/configd/launchd/com.apple.configd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "configd built"
+	else echo "NOTE: configd did not build (see $WORK/configd.log): a stand-in takes its place"; tail -5 "$WORK/configd.log"; fi
+else echo "NOTE: configd not built (needs dyld's build, IOKit, libsystem and SystemConfiguration)"; fi
 # The Security repository (github.com/pearOS-bsd/Security: Apple's trust and keychain daemons, upstream/apple-Security, built unmodified) gives three programs, each with its
 # launchd job in /usr/libexec/pearos/jobs, which wsbsd_macstack loads into the launchd of d (the Mach Security.framework asks for the services by name):
 #   trustd     /usr/libexec/trustd   com.apple.trustd, com.apple.trustd.agent   the system anchors in /System/Library/Security/Certificates.bundle
