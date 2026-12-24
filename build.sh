@@ -285,6 +285,12 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 	else echo "NOTE: machrun did not build (see $WORK/darwinator.log)"; grep -E "undefined symbol|cannot find|error:" "$WORK/darwinator.log" | sort | uniq -c | sort -rn | head -25; tail -4 "$WORK/darwinator.log"; ls -la /usr/local/lib/libobjc* /usr/local/GNUstep/System/Library/Libraries/libobjc* 2>&1 | head -6; fi
 	if [ -d "$SYSDIR/dev/acpica" ] && (cd "$WORK/darwinator" && make SYSDIR="$SYSDIR" clean >/dev/null 2>&1; make SYSDIR="$SYSDIR" >"$WORK/darwinator_ko.log" 2>&1); then
 		install -d "$ROOT/boot/modules" && install -m 555 "$WORK/darwinator/darwinator.ko" "$ROOT/boot/modules/darwinator.ko" && echo "darwinator.ko built against $SYSDIR"
+		# ioregd (darwinator/ioregd): the disks, USB devices, battery and displays of the machine in the I/O Kit registry; rc.d/wsbsd_macstack starts it
+		if [ -d "$WORK/darwinator/ioregd" ]; then
+			if (cd "$WORK/darwinator/ioregd" && make clean >/dev/null 2>&1; make >"$WORK/ioregd.log" 2>&1) && B=$(cd "$WORK/darwinator/ioregd" && make -V .OBJDIR)/ioregd && [ -x "$B" ]; then
+				install -d "$ROOT/usr/libexec/pearos" && install -m 755 "$B" "$ROOT/usr/libexec/pearos/ioregd" && echo "ioregd built"
+			else echo "ERROR: ioregd did not build (see $WORK/ioregd.log)"; tail -5 "$WORK/ioregd.log"; exit 1; fi
+		fi
 	else echo "NOTE: darwinator.ko not built (no kernel sources or it did not compile: see $WORK/darwinator_ko.log): only machrun runs Mach-O files"
 		# ISO 35 shipped without the module (a compile error with the 14.5 sources) and every Mac program ran through machrun: the Cocoa Finder crashed in a loop.  With kernel sources present a failed module build stops the image (PEAR_ALLOW_NO_KO=1 overrides).
 		if [ -d "$SYSDIR/dev/acpica" ] && [ "${PEAR_ALLOW_NO_KO:-0}" != 1 ]; then echo "ERROR: darwinator.ko did not compile against $SYSDIR (see $WORK/darwinator_ko.log): the image would not run the Mac programs"; grep -E "error:" "$WORK/darwinator_ko.log" | head -10; exit 1; fi
