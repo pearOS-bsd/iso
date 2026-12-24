@@ -78,7 +78,7 @@ for d in "$AP"/*/; do
 		for b in "$O"/*.app; do bn=$(basename "$b" .app); mkdir -p "$ROOT$MACPATH/$bn.app"; cp -R "$b/." "$ROOT$MACPATH/$bn.app/"; done
 		echo "built|$n|$MACPATH/*.app|$(ls -d "$O"/*.app | wc -l | tr -d ' ') bundles" >> "$LIST"; continue
 	fi
-	if [ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ]; then rm -rf "$ROOT$MACPATH/$MACNAME.app"; [ "$MACPATH" = /System/Applications ] && echo "$MACNAME.app" >> "$LW/replaced.txt"; fi    # wsbsd_macdeps must not add the Mac's skeleton of that name again at boot
+	if [ -n "$MACNAME" ] && [ "$MACNAME" != "$NAME" ]; then rm -rf "$ROOT$MACPATH/$MACNAME.app"; echo "$MACPATH/$MACNAME.app" >> "$LW/replaced-paths.txt"; [ "$MACPATH" = /System/Applications ] && echo "$MACNAME.app" >> "$LW/replaced.txt"; fi    # wsbsd_macdeps must not add the Mac's skeleton of that name again at boot
 	install_bundle "$B" "$NAME" "$MACPATH"
 	echo "built|$n|$MACPATH/$NAME.app|$ROLE" >> "$LIST"
 done

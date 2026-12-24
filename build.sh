@@ -761,7 +761,7 @@ if [ -f "$WORK/ln-out/bundles.txt" ]; then
 	} | sort -u > "$WORK/apps-replaced.txt"
 	cp "$WORK/apps-replaced.txt" "$ROOT/usr/share/pearos/apps-replaced.txt"
 fi
-python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
+python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" "$WORK/apps-loop/replaced-paths.txt" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
 
 # the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)
 [ "$ARCH" = amd64 ] && install -d "$ROOT/System/Library/CoreServices" && install -m 444 "$ROOT/boot/loader.efi" "$ROOT/System/Library/CoreServices/boot.efi"

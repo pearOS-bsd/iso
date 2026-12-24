@@ -135,12 +135,14 @@ def desymlink(root):
                 copy_real(src, p); n += 1
     print("desymlink: %d links replaced by copies" % n)
 
-def verify(root, manifest):
+def verify(root, manifest, replaced=None):
     bad = 0
     links = []
     for dp, dn, fn in os.walk(root):
         for x in dn + fn:
-            if os.path.islink(os.path.join(dp, x)): links.append(os.path.join(dp, x)[len(root):])
+            q = os.path.join(dp, x)[len(root):]
+            # build.sh makes these links on purpose (the time zone, the resolver, the short names of the cache's libraries)
+            if os.path.islink(os.path.join(dp, x)) and not (q.startswith("/usr/local/lib/pear-cache-libs/") or q.replace("/private", "", 1) in ("/etc/localtime", "/etc/resolv.conf")): links.append(q)
     if links:
         print("SYMLINKS (%d), for example:" % len(links)); [print("  " + l) for l in links[:15]]; bad = 1
     dirs = [(p) for t, _, p, _ in all_entries(manifest) if t == "d"]
@@ -148,7 +150,12 @@ def verify(root, manifest):
     try:
         with open(dest(root, "/usr/share/pearos/apps-replaced.txt")) as f: gone = tuple("/System/Applications/" + l.strip() for l in f if l.strip())
     except FileNotFoundError: gone = ()
-    missing = [p for p in dirs if not os.path.isdir(dest(root, p)) and not (p in gone or p.startswith(tuple(g + "/" for g in gone)))]
+    if replaced and os.path.isfile(replaced):
+        with open(replaced) as f: gone += tuple(l.strip() for l in f if l.strip())
+    def inside_app(p):    # a directory of an application that is there: our program in its place need not have it (wsbsd_macdeps adds the Mac's at boot)
+        i = p.find(".app/")
+        return i >= 0 and os.path.isdir(dest(root, p[:i + 4]))
+    missing = [p for p in dirs if not os.path.isdir(dest(root, p)) and not (p in gone or p.startswith(tuple(g + "/" for g in gone)) or inside_app(p))]
     incomplete = []
     for dp, dn, fn in os.walk(root):
         if dp.endswith(".framework") and os.path.isdir(os.path.join(dp, "Versions", "Current", "Resources")) and os.path.isdir(os.path.join(dp, "Resources")):
@@ -172,5 +179,5 @@ if __name__ == "__main__":
     if c == "skeleton": skeleton(sys.argv[2], sys.argv[3])
     elif c == "install": install(sys.argv[2], sys.argv[3], sys.argv[4])
     elif c == "desymlink": desymlink(sys.argv[2])
-    elif c == "verify": sys.exit(verify(sys.argv[2], sys.argv[3]))
+    elif c == "verify": sys.exit(verify(sys.argv[2], sys.argv[3], *sys.argv[4:5]))
     else: print(__doc__); sys.exit(2)
