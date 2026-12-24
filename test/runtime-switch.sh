@@ -10,5 +10,10 @@ hide_elf "$T/sl" "$T/elf"
 [ ! -e "$F/Foundation" ] && [ ! -e "$P/SkyLight" ] && [ -f "$T/elf/Foundation" ] && [ -f "$T/elf/SkyLight" ] || { echo "FAIL: ELF stand-ins were not moved"; exit 1; }
 [ -f "$P/Mach" ] && [ -L "$P/Link" ] || { echo "FAIL: a Mach-O file or a link was moved"; exit 1; }
 grep -q '^wsbsd_runtime="own"' "$H/overlay/etc-rc.conf"
-for s in macdeps macstack; do grep -qF ': ${wsbsd_runtime:=own}' "$H/overlay/etc-rc.d-wsbsd_$s"; done
+grep -qF ': ${wsbsd_runtime:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
+grep -qF '> /tmp/big/dyld-library-path' "$H/overlay/etc-rc.d-wsbsd_macdeps"
+# every script that starts a launchd or a program of the desktop takes the list from that file
+for s in wsbsd_launchd wsbsd_macstack macdesktop; do
+	grep -qF 'cat /tmp/big/dyld-library-path' "$H/overlay/etc-rc.d-$s"; grep -qF 'DYLD_LIBRARY_PATH' "$H/overlay/etc-rc.d-$s"
+done
 echo ok

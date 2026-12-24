@@ -109,12 +109,14 @@ macdesktop_start()
 		[ -e $H/.zshrc ] || { : > $H/.zshrc; chown $U $H/.zshrc; }       # zsh asks "you have no zsh startup files" (zsh-newuser-install) when the home has none: an empty one is enough
 		grep -qx $N $SD/sessions || echo $N >> $SD/sessions
 		chmod 666 $WS_SOCKET 2>/dev/null
+		# the Mach programs of the session (the launch agents: Finder, SystemUIServer, and what they start) load the same libraries as those of the Mach launchd (rc.d/wsbsd_macdeps)
+		CL=$(cat /tmp/big/dyld-library-path 2>/dev/null)
 		if [ -x /usr/libexec/launchd ] && ls /System/Library/LaunchAgents/*.plist >/dev/null 2>&1; then
-			daemon -u $U -o /var/log/launchd.$U.log -p $SD/launchd.$U.pid env HOME=$H USER=$U LOGNAME=$U /usr/libexec/launchd /System/Library/LaunchAgents
+			daemon -u $U -o /var/log/launchd.$U.log -p $SD/launchd.$U.pid env HOME=$H USER=$U LOGNAME=$U ${CL:+DYLD_LIBRARY_PATH=$CL} /usr/libexec/launchd /System/Library/LaunchAgents
 		else
 			echo $$ > $SD/launchd.$U.pid
 			for app in /System/Library/CoreServices/SystemUIServer.app/Contents/MacOS/SystemUIServer /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal; do
-				[ -x $app ] && daemon -u $U -f -o /var/log/$(basename $app).log env HOME=$H USER=$U LOGNAME=$U $DYLD $app
+				[ -x $app ] && daemon -u $U -f -o /var/log/$(basename $app).log env HOME=$H USER=$U LOGNAME=$U ${CL:+DYLD_LIBRARY_PATH=$CL} $DYLD $app
 			done
 		fi
 		# the session lasts until its launchd ends (Log Out stops it): then what the account still runs is killed and the session is gone

@@ -211,6 +211,16 @@ wsbsd_macdeps_start()
 			echo "wsbsd_macdeps: pearOS' dyld failed the check (/var/log/dyldcheck.log): using the Mac's"
 		fi
 	fi
+	# DYLD_LIBRARY_PATH of every program of the desktop, in one file for rc.d/wsbsd_launchd, rc.d/macdesktop (the session's launchd: Finder, SystemUIServer and what they start)
+	# and rc.d/wsbsd_macstack (the Mach launchd).  wsbsd_cachelibs="own": pearOS' builds of the open-source libraries in place of the dyld cache's (image built with
+	# CACHE_LIBS=own).  wsbsd_runtime="own": libobjc, libdispatch and libc++ of pearOS, when a program can start with them.
+	CL=/usr/local/lib/pear-cache-libs/usr/lib; { [ "$wsbsd_cachelibs" = own ] && [ -d $CL ]; } || CL=""
+	RT=/usr/local/lib/pear-runtime
+	if [ "$wsbsd_runtime" = own ] && [ -f $RT/libobjc.A.dylib ]; then
+		if DYLD_LIBRARY_PATH=$RT timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/runtimecheck.log 2>&1; then CL=$RT${CL:+:$CL}
+		else echo "wsbsd_macdeps: the check with pearOS' runtime libraries failed (/var/log/runtimecheck.log): using the cache's"; fi
+	fi
+	echo "$CL" > /tmp/big/dyld-library-path
 	mdlog done
 	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
 }
@@ -221,4 +231,5 @@ load_rc_config $name
 : ${wsbsd_featureflags:=AUTO}
 : ${wsbsd_fonts:=mac}
 : ${wsbsd_runtime:=own}
+: ${wsbsd_cachelibs:=mac}
 run_rc_command "$1"

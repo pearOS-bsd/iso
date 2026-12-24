@@ -20,7 +20,8 @@ wsbsd_launchd_start()
 	[ -e /usr/lib/dyld ] || return 0
 	sysctl kern.darwinator.dyld=1 >/dev/null 2>&1 || return 0
 	[ -x /usr/local/libexec/mkfolders.sh ] && /usr/local/libexec/mkfolders.sh
-	daemon -p $pidfile -o /var/log/launchd.log /sbin/launchd
+	CL=$(cat /tmp/big/dyld-library-path 2>/dev/null)
+	daemon -p $pidfile -o /var/log/launchd.log env ${CL:+DYLD_LIBRARY_PATH=$CL} /sbin/launchd
 }
 wsbsd_launchd_stop()
 {
