@@ -57,6 +57,16 @@ mdlog()
 	echo "$(( $(date +%s) - ${MD_T0:-0} )) $1" >> /var/log/wsbsd_macdeps.log
 }
 
+# hide_elf DIR DEST: every ELF file under DIR/Frameworks and DIR/PrivateFrameworks goes to DEST (test/runtime-switch.sh)
+hide_elf()
+{
+	mkdir -p "$2"
+	find "$1/Frameworks" "$1/PrivateFrameworks" -type f -perm -u+x 2>/dev/null | while read -r e; do
+		[ "$(head -c4 "$e" | tail -c3)" = ELF ] && mv -f "$e" "$2/"
+	done
+	return 0
+}
+
 wsbsd_macdeps_start()
 {
 	MD_T0=$(date +%s); mdlog start
@@ -170,6 +180,12 @@ wsbsd_macdeps_start()
 	X=/System/Volumes/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc
 	[ -d "$X" ] && mkdir -p /tmp/big/appkit-xpc && cp -R "$X" /tmp/big/appkit-xpc/
 	mdlog frameworks
+	# wsbsd_runtime="own": rc.d/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
+	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
+	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
+	if [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; then
+		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
+	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
 	# /System/Applications: the image's bundles (the programs of apps-loop.sh: Contents/MacOS/...) plus the disk's skeleton files (icons, asset catalogs, Info.plist of bundles the image does not have) linked in.  The old plain nullfs of the
 	# disk's directory HID every program of the image: the bundle of the disk has no Contents/MacOS, so the apps built on FreeBSD (AirPort Utility, Audio MIDI Setup, Automator, Pear Store ...) could not start (first run, 2026-12-19)
@@ -188,7 +204,7 @@ wsbsd_macdeps_start()
 	# cache; if the check fails, or wsbsd_pear_dyld_enable="NO", the Mac's stays.  (/usr/lib is the copy in memory: nothing on a disk changes.)
 	USEDYLD="the Mac's"
 	if checkyesno wsbsd_pear_dyld_enable && [ -x /usr/libexec/pearos/dyld ] && [ -x /usr/libexec/pearos/dyldcheck ]; then
-		if install -m 755 /usr/libexec/pearos/dyld /usr/lib/dyld && timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/dyldcheck.log 2>&1; then
+		if install -m 755 /usr/libexec/pearos/dyld /usr/lib/dyld && { timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/dyldcheck.log 2>&1 || { e=$?; echo "dyldcheck: exit $e (124: not finished in 20 s)" >>/var/log/dyldcheck.log; false; }; }; then
 			USEDYLD="pearOS'"
 		else
 			install -m 755 /System/Volumes/dyld /usr/lib/dyld
@@ -204,4 +220,5 @@ load_rc_config $name
 : ${wsbsd_coreservicesd_enable:=AUTO}
 : ${wsbsd_featureflags:=AUTO}
 : ${wsbsd_fonts:=mac}
+: ${wsbsd_runtime:=own}
 run_rc_command "$1"
