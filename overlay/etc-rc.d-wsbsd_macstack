@@ -17,6 +17,8 @@ wsbsd_macstack_start()
 	[ -x $LIBX/wsbridge ] && [ -x $LIBX/carender-stub ] && [ -x /sbin/launchd ] || return 0
 	[ -x $LIBX/ControlCenter.app/Contents/MacOS/ControlCenter ] || return 0
 	kldstat -q -m darwinator || return 0
+	# the hardware in the I/O Kit registry, before anything asks for it
+	if [ -x $LIBX/ioregd ] && ! pgrep -qF /var/run/ioregd.pid 2>/dev/null; then $LIBX/ioregd -1 >/dev/null 2>&1; /usr/sbin/daemon -r -R 5 -P /var/run/ioregd.pid -o /var/log/ioregd.log $LIBX/ioregd; fi
 	[ -e /usr/lib/dyld ] && [ "$(sysctl -n kern.darwinator.dyld 2>/dev/null)" = 1 ] || return 0
 	[ -e /System/Library/dyld ] || [ -e /System/Library/Frameworks ] || return 0
 	( # in the background: the session has to be on the screen first, and the stack needs seconds to be ready (a panel started earlier waits for a reply that never comes)
