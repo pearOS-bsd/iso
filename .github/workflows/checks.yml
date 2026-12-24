@@ -39,3 +39,5 @@ jobs:
         run: sh test/macdeps-links.sh && sh test/macdeps-plist.sh
       - name: A slow or failing GL window server still leaves a picture on the screen
         run: sh test/ws-start-test.sh
+      - name: /etc /var /tmp are links into /private
+        run: sh test/private-layout.sh

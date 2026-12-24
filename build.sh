@@ -216,7 +216,7 @@ python3 "$HERE/tools/macfs.py" skeleton "$ROOT" "$HERE/manifest"
 python3 "$HERE/tools/macfs.py" install "$ROOT" "$HERE/manifest" "$HERE/components.json"
 # the demo account: a few folders and files on the Desktop and a folder with many mixed files (the rc script copies this into the home of the session)
 rm -rf "$ROOT/Library/User Template"; python3 "$HERE/tools/mkdemo.py" "$ROOT/Library/User Template" || echo "NOTE: the demo content was not made"; : > "$ROOT/Library/User Template/.zshrc"
-# /private/{etc,var,tmp} next to /etc /var /tmp (the Mac has the first as the real places and the others as links; here both are real)
+# /private/{etc,var,tmp} next to /etc /var /tmp while the image is put together; near the end macfs.py private merges them and leaves the Mac's links
 mkdir -p "$ROOT/private/etc" "$ROOT/private/var" "$ROOT/private/tmp" "$ROOT/Users/Shared" "$ROOT/Users/root"
 mkdir -p "$ROOT/Library/Caches"		# a memory file system at boot (rc.d/wsbsd_overlay): the Mac services write there
 cp -R "$ROOT/etc/." "$ROOT/private/etc/"
@@ -692,6 +692,7 @@ printf 'permit persist :wheel\npermit nopass root\n' > "$ROOT/usr/local/etc/doas
 # over the read-only medium), the repository is FreeBSD's own (/etc/pkg/FreeBSD.conf), the database lives in /var/db/pkg (a memory file system on the live image)
 if [ -x /usr/local/sbin/pkg-static ]; then install -d "$ROOT/usr/local/sbin" "$ROOT/usr/local/etc"; install -m 755 /usr/local/sbin/pkg-static "$ROOT/usr/local/sbin/pkg"; cp /usr/local/etc/pkg.conf.sample "$ROOT/usr/local/etc/pkg.conf.sample" 2>/dev/null; else echo "NOTE: pkg-static is not on the build machine: pkg stays the bootstrapper"; fi
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_overlay" "$ROOT/$d/rc.d/wsbsd_overlay"; done
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-pearos_private" "$ROOT/$d/rc.d/pearos_private"; done
 # the time zone database of the programs of the Mac: IANA's tzdata compiled into the OS copy (/usr/share/zoneinfo.default, as on a Mac); at boot
 # rc.d/wsbsd_overlay copies it to /var/db/timezone.  TZDATA_TARBALL=<file> uses a local copy.
 rm -rf "$ROOT/usr/share/zoneinfo.default"; sh "$HERE/tools/tzdata.sh" "$ROOT/usr/share/zoneinfo.default" || { echo "tzdata failed"; exit 1; }
@@ -773,6 +774,9 @@ if [ -f "$WORK/ln-out/bundles.txt" ]; then
 	} | sort -u > "$WORK/apps-replaced.txt"
 	cp "$WORK/apps-replaced.txt" "$ROOT/usr/share/pearos/apps-replaced.txt"
 fi
+# /etc, /var and /tmp are links into /private as on a Mac (Foundation assumes it: without it file presenters under /tmp and /var/folders hear nothing).  After
+# every step that writes through either path and after the last desymlink.  At boot rc.d/pearos_private puts /private/var in memory with the image's content.
+python3 "$HERE/tools/macfs.py" private "$ROOT"
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" "$WORK/apps-loop/replaced-paths.txt" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
 
 # the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)

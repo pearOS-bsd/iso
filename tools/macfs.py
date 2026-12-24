@@ -4,6 +4,7 @@
   macfs.py skeleton  ROOT MANIFEST   create every directory of the reference Mac (modes included) and a minimal Info.plist in every framework / application bundle that has a Resources or Contents directory
   macfs.py install   ROOT MANIFEST COMPONENTS   put what we built where the Mac has it (frameworks: Versions/<letter>/<Name>; applications; tools), then turn every symlink entry of the manifest into a real copy
   macfs.py desymlink ROOT   replace every symlink below ROOT (FreeBSD base has some) by a copy of its target; dangling ones are removed
+  macfs.py private   ROOT            the Mac's /etc, /var, /tmp: move what is in them into /private/{etc,var,tmp} and leave links (run after the last desymlink)
   macfs.py verify    ROOT MANIFEST   exit 1 if there is a symlink, or a directory of the manifest is missing; prints the coverage
 
 Only names, types and modes come from the Mac (iso/manifest, made by tools/mac-manifest.sh); the contents are ours."""
@@ -135,6 +136,41 @@ def desymlink(root):
                 copy_real(src, p); n += 1
     print("desymlink: %d links replaced by copies" % n)
 
+def unflag(path):    # FreeBSD: /var/empty is schg, which forbids renaming it
+    if hasattr(os, "chflags") and os.lstat(path).st_flags: os.chflags(path, 0, follow_symlinks=False)
+
+def merge(src, dst):
+    """Move everything of src into dst; where both have a name, src wins (it is the one the system has been using).  Renames keep owners, modes and hard links."""
+    for n in os.listdir(src):
+        a, b = os.path.join(src, n), os.path.join(dst, n)
+        flags = getattr(os.lstat(a), "st_flags", 0); unflag(a)
+        real_dir = lambda p: os.path.isdir(p) and not os.path.islink(p)
+        if real_dir(a) and real_dir(b):
+            unflag(b); merge(a, b); copy_attrs(a, b); os.rmdir(a)
+        else:
+            if real_dir(b): shutil.rmtree(b)
+            elif os.path.lexists(b): unflag(b); os.unlink(b)
+            os.rename(a, b)
+        if flags: os.chflags(b, flags, follow_symlinks=False)
+
+def copy_attrs(a, b):
+    st = os.lstat(a)
+    try: os.chown(b, st.st_uid, st.st_gid)
+    except PermissionError: pass
+    os.chmod(b, stat.S_IMODE(st.st_mode))
+
+PRIVATE = ("etc", "var", "tmp")
+
+def private(root):
+    for n in PRIVATE:
+        src, dst = os.path.join(root, n), os.path.join(root, "private", n)
+        if os.path.islink(src): continue
+        os.makedirs(dst, exist_ok=True)
+        if os.path.isdir(src):
+            unflag(src); unflag(dst); merge(src, dst); copy_attrs(src, dst); os.rmdir(src)
+        os.symlink("private/" + n, src)
+    print("private: /etc /var /tmp are links into /private")
+
 def verify(root, manifest, replaced=None):
     bad = 0
     links = []
@@ -142,7 +178,7 @@ def verify(root, manifest, replaced=None):
         for x in dn + fn:
             q = os.path.join(dp, x)[len(root):]
             # build.sh makes these links on purpose (the time zone, the resolver, the short names of the cache's libraries)
-            if os.path.islink(os.path.join(dp, x)) and not (q.startswith("/usr/local/lib/pear-cache-libs/") or q.replace("/private", "", 1) in ("/etc/localtime", "/etc/resolv.conf") or q.startswith("/usr/bin/md")): links.append(q)
+            if os.path.islink(os.path.join(dp, x)) and not (q.startswith("/usr/local/lib/pear-cache-libs/") or q.replace("/private", "", 1) in ("/etc/localtime", "/etc/resolv.conf") or q.startswith("/usr/bin/md") or q.lstrip("/") in PRIVATE): links.append(q)
     if links:
         print("SYMLINKS (%d), for example:" % len(links)); [print("  " + l) for l in links[:15]]; bad = 1
     dirs = [(p) for t, _, p, _ in all_entries(manifest) if t == "d"]
@@ -179,5 +215,6 @@ if __name__ == "__main__":
     if c == "skeleton": skeleton(sys.argv[2], sys.argv[3])
     elif c == "install": install(sys.argv[2], sys.argv[3], sys.argv[4])
     elif c == "desymlink": desymlink(sys.argv[2])
+    elif c == "private": private(sys.argv[2])
     elif c == "verify": sys.exit(verify(sys.argv[2], sys.argv[3], *sys.argv[4:5]))
     else: print(__doc__); sys.exit(2)
