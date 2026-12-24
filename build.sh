@@ -335,14 +335,15 @@ if [ -n "$OPENLD" ] && [ -n "$DYLD_DIR" ] && [ -f "$DYLD_DIR/tools/sdk/build-dyl
 		echo "dyld built"; grep -q "rows added" "$WORK/dyld.log" && echo "dyld: extended version map (SDK 14.4+ programs get the fall 2025 version set: Liquid Glass in AppKit)" || echo "NOTE: dyld has the OLD version map (DYLD_VERSIONMAP_EXTRA=0): SDK 26 programs stay in the classic look"
 	else echo "NOTE: dyld did not build (see $WORK/dyld.log): the image uses the Mac's"; tail -5 "$WORK/dyld.log"; fi
 else echo "NOTE: dyld not built (needs ld64.lld and the dyld repository): the image uses the Mac's"; fi
-# The runtime libraries of pearOS (libobjc, libdispatch, libc++ with libc++abi and libunwind) in /usr/local/lib/pear-runtime: rc.conf wsbsd_runtime="own" (the default) makes the
+# The runtime libraries of pearOS (libobjc, libdispatch, libc++ with libc++abi and libunwind) in /usr/local/lib/pear-runtime, and libxpc in /usr/local/lib/pear-xpc (rc.conf wsbsd_libxpc): rc.conf wsbsd_runtime="own" (the default) makes the
 # programs of the desktop load them in place of the dyld cache's copies (rc.d/wsbsd_macstack).  RUNTIME=mac leaves them out of the image.  Needs dyld's build.
 if [ "${RUNTIME:-own}" = own ] && [ -x "$ROOT/usr/libexec/pearos/dyld" ]; then
-	if OBJC_DIR=$(pear_repo libobjc "$LIBOBJC_DIR") && DISP_DIR=$(pear_repo libdispatch "$LIBDISPATCH_DIR") && CXX_DIR=$(pear_repo libcxx "$LIBCXX_DIR") && LSYS_DIR=$(pear_repo libsystem "$LIBSYSTEM_DIR") \
-		&& sh "$HERE/tools/runtime-libs.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/runtime-out" "$OBJC_DIR" "$DISP_DIR" "$CXX_DIR" "$LSYS_DIR" "$WORK" >"$WORK/runtime.log" 2>&1; then
+	if OBJC_DIR=$(pear_repo libobjc "$LIBOBJC_DIR") && DISP_DIR=$(pear_repo libdispatch "$LIBDISPATCH_DIR") && CXX_DIR=$(pear_repo libcxx "$LIBCXX_DIR") && LSYS_DIR=$(pear_repo libsystem "$LIBSYSTEM_DIR") && XPC_DIR=$(pear_repo libxpc "$LIBXPC_DIR") \
+		&& sh "$HERE/tools/runtime-libs.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/runtime-out" "$OBJC_DIR" "$DISP_DIR" "$CXX_DIR" "$LSYS_DIR" "$WORK" "$XPC_DIR" >"$WORK/runtime.log" 2>&1; then
 		install -d "$ROOT/usr/local/lib/pear-runtime" "$ROOT/usr/local/share/licenses/pear-runtime"; install -m 755 "$WORK"/runtime-out/*.dylib "$ROOT/usr/local/lib/pear-runtime/"
-		for r in "libobjc:$OBJC_DIR" "libdispatch:$DISP_DIR" "libcxx:$CXX_DIR"; do for f in LICENSE NOTICE; do [ -f "${r#*:}/$f" ] && install -m 644 "${r#*:}/$f" "$ROOT/usr/local/share/licenses/pear-runtime/${r%%:*}-$f"; done; done
-		echo "runtime libraries built: $(ls "$ROOT/usr/local/lib/pear-runtime" | tr '\n' ' ')"
+		install -d "$ROOT/usr/local/lib/pear-xpc"; install -m 755 "$WORK/runtime-out/xpc/libxpc.dylib" "$ROOT/usr/local/lib/pear-xpc/"
+		for r in "libobjc:$OBJC_DIR" "libdispatch:$DISP_DIR" "libcxx:$CXX_DIR" "libxpc:$XPC_DIR"; do for f in LICENSE NOTICE; do [ -f "${r#*:}/$f" ] && install -m 644 "${r#*:}/$f" "$ROOT/usr/local/share/licenses/pear-runtime/${r%%:*}-$f"; done; done
+		echo "runtime libraries built: $(ls "$ROOT/usr/local/lib/pear-runtime" "$ROOT/usr/local/lib/pear-xpc" | tr '\n' ' ')"
 	else echo "NOTE: the runtime libraries did not build (see $WORK/runtime.log): the programs use the cache's"; tail -5 "$WORK/runtime.log"; fi
 fi
 # CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the

@@ -1,14 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
 # The runtime libraries of pearOS that take the place of the dyld cache's copies: libobjc (objc4), libdispatch, libc++, libc++abi and libunwind (LLVM), built on FreeBSD
-# with no file of Apple's.
-#   sh tools/runtime-libs.sh DYLDREPO HDRS OUT LIBOBJC LIBDISPATCH LIBCXX LIBSYSTEM WORK
-#   HDRS: the work directory of dyld/tools/sdk/build-dyld.sh;  OUT: gets the six dylibs, flat (rc.conf wsbsd_runtime puts it in DYLD_LIBRARY_PATH);
+# with no file of Apple's; and libxpc (pearOS-bsd/libxpc).
+#   sh tools/runtime-libs.sh DYLDREPO HDRS OUT LIBOBJC LIBDISPATCH LIBCXX LIBSYSTEM WORK LIBXPC
+#   HDRS: the work directory of dyld/tools/sdk/build-dyld.sh;  OUT: gets the six dylibs, flat (rc.conf wsbsd_runtime puts it in DYLD_LIBRARY_PATH), and libxpc.dylib in OUT/xpc (a switch of its own, wsbsd_libxpc);
 #   LIBCXX needs llvm-project sources of the compiler's release (LLVM_DIR, else fetched into WORK) and a libSystem.B to link against (built from LIBSYSTEM, not installed)
 set -e
-[ $# = 8 ] || { sed -n 5,7p "$0"; exit 1; }
-D=$1; W=$2; OUT=$3; OBJC=$4; DISP=$5; CXXR=$6; SYS=$7; B=$8/runtime
-rm -rf "$B"; mkdir -p "$B" "$OUT"
+[ $# = 9 ] || { sed -n 5,7p "$0"; exit 1; }
+D=$1; W=$2; OUT=$3; OBJC=$4; DISP=$5; CXXR=$6; SYS=$7; XPC=$9; B=$8/runtime
+rm -rf "$B"; mkdir -p "$B" "$OUT/xpc"
 sh "$OBJC/tools/build.sh" "$D" "$W" "$B/objc"
 sh "$DISP/tools/build.sh" "$W" "$B/dispatch"
 sh "$SYS/tools/build.sh" "$D" "$W" "$B/root"
@@ -24,3 +24,5 @@ printf '#!/bin/sh\nexec %s "$@" %s\n' "${LD64:-/usr/local/llvm21/bin/ld64.lld}" 
 LD64="$B/ld64" sh "$CXXR/tools/build.sh" "$LLVM" "$W" "$B/root"
 cp "$B/objc/usr/lib/libobjc.A.dylib" "$B/objc/usr/lib/libobjc-trampolines.dylib" "$B/dispatch/usr/lib/system/libdispatch.dylib" \
 	"$B/root/usr/lib/libc++.1.dylib" "$B/root/usr/lib/libc++abi.dylib" "$B/root/usr/lib/system/libunwind.dylib" "$OUT/"
+sh "$XPC/tools/build.sh" "$B/xpc" "$W"
+cp "$B/xpc/libxpc.dylib" "$OUT/xpc/"
