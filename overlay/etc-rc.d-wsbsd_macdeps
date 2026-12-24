@@ -183,7 +183,7 @@ wsbsd_macdeps_start()
 	# wsbsd_runtime="own": rc.d/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
-	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; }; then
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; }; then
 		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
 	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
@@ -215,7 +215,11 @@ wsbsd_macdeps_start()
 	# and rc.d/wsbsd_macstack (the Mach launchd).  wsbsd_cachelibs="own": pearOS' builds of the open-source libraries in place of the dyld cache's (image built with
 	# CACHE_LIBS=own).  wsbsd_runtime="own": libobjc, libdispatch and libc++ of pearOS, when a program can start with them.
 	# wsbsd_libxpc="own": libxpc of pearOS, the same way (dyld lets a file replace the cache's libxpc only with bit 0x200 of kern.darwinator.amfi_dyld_flags: default 0x3df).
-	CL=/usr/local/lib/pear-cache-libs/usr/lib; { [ "$wsbsd_cachelibs" = own ] && [ -d $CL ]; } || CL=""
+	CL=""; L=/usr/local/lib/pear-cache-libs/usr/lib
+	if [ "$wsbsd_cachelibs" = own ] && [ -d $L ]; then
+		if DYLD_LIBRARY_PATH=$L timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/cachelibscheck.log 2>&1; then CL=$L
+		else echo "wsbsd_macdeps: the check with pearOS' open-source libraries failed (/var/log/cachelibscheck.log): using the cache's"; fi
+	fi
 	RT=/usr/local/lib/pear-runtime
 	if [ "$wsbsd_runtime" = own ] && [ -f $RT/libobjc.A.dylib ]; then
 		if DYLD_LIBRARY_PATH=$RT timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/runtimecheck.log 2>&1; then CL=$RT${CL:+:$CL}
@@ -238,5 +242,5 @@ load_rc_config $name
 : ${wsbsd_fonts:=mac}
 : ${wsbsd_runtime:=own}
 : ${wsbsd_libxpc:=mac}
-: ${wsbsd_cachelibs:=mac}
+: ${wsbsd_cachelibs:=own}
 run_rc_command "$1"

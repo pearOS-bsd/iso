@@ -14,6 +14,8 @@ grep -q '^wsbsd_runtime="own"' "$H/overlay/etc-rc.conf"
 grep -qF ': ${wsbsd_runtime:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
 grep -q '^wsbsd_libxpc="mac"' "$H/overlay/etc-rc.conf"
 grep -qF ': ${wsbsd_libxpc:=mac}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
+grep -qF ': ${wsbsd_cachelibs:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
+grep -q '^wsbsd_cachelibs="own"' "$H/overlay/etc-rc.conf"
 grep -qF 'CL=$XP${CL:+:$CL}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
 grep -qF '> /tmp/big/dyld-library-path' "$H/overlay/etc-rc.d-wsbsd_macdeps"
 # every script that starts a launchd or a program of the desktop takes the list from that file
