@@ -639,6 +639,8 @@ for d in etc private/etc usr/local/etc; do          # FreeBSD's zsh reads its gl
 	cp "$HERE/overlay/etc-zprofile" "$ROOT/$d/zprofile"; cp "$HERE/overlay/etc-zshrc" "$ROOT/$d/zshrc"
 done
 pw -R "$ROOT" usermod root -s /bin/zsh
+# the group every account belongs to on the Mac (gid 12): chmod +a "everyone deny delete" and ls -le name it through opendirectoryd
+pw -R "$ROOT" groupshow everyone >/dev/null 2>&1 || pw -R "$ROOT" groupadd everyone -g 12
 # the account coreaudiod runs as, with the Mac's name and ids
 pw -R "$ROOT" groupshow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" groupadd _coreaudiod -g 202
 pw -R "$ROOT" usershow _coreaudiod >/dev/null 2>&1 || pw -R "$ROOT" useradd _coreaudiod -u 202 -g 202 -c "Core Audio Daemon" -d /var/empty -s /usr/sbin/nologin
