@@ -1,7 +1,7 @@
 #!/bin/sh
 # wsbsd_runtime (pearOS' libobjc, libdispatch and libc++ in place of the cache's): the ELF stand-ins at the frameworks' paths leave the copy of /System/Library (hide_elf of
 # rc.d/wsbsd_macdeps), Mach-O files and links stay; rc.conf and both rc scripts default to "own".
-# wsbsd_libxpc (pearOS' libxpc): the same list, its own switch, default "mac".
+# wsbsd_libxpc (pearOS' libxpc): the same list, its own switch, default "own".
 set -e
 H="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 F=$T/sl/Frameworks/Foundation.framework/Versions/C; P=$T/sl/PrivateFrameworks/SkyLight.framework; mkdir -p "$F" "$P"
@@ -12,8 +12,8 @@ hide_elf "$T/sl" "$T/elf"
 [ -f "$P/Mach" ] && [ -L "$P/Link" ] || { echo "FAIL: a Mach-O file or a link was moved"; exit 1; }
 grep -q '^wsbsd_runtime="own"' "$H/overlay/etc-rc.conf"
 grep -qF ': ${wsbsd_runtime:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
-grep -q '^wsbsd_libxpc="mac"' "$H/overlay/etc-rc.conf"
-grep -qF ': ${wsbsd_libxpc:=mac}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
+grep -q '^wsbsd_libxpc="own"' "$H/overlay/etc-rc.conf"
+grep -qF ': ${wsbsd_libxpc:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
 grep -qF ': ${wsbsd_cachelibs:=own}' "$H/overlay/etc-rc.d-wsbsd_macdeps"
 grep -q '^wsbsd_cachelibs="own"' "$H/overlay/etc-rc.conf"
 grep -qF 'CL=$XP${CL:+:$CL}' "$H/overlay/etc-rc.d-wsbsd_macdeps"

@@ -241,6 +241,6 @@ load_rc_config $name
 : ${wsbsd_featureflags:=AUTO}
 : ${wsbsd_fonts:=mac}
 : ${wsbsd_runtime:=own}
-: ${wsbsd_libxpc:=mac}
+: ${wsbsd_libxpc:=own}
 : ${wsbsd_cachelibs:=own}
 run_rc_command "$1"
