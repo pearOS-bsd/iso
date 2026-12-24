@@ -389,6 +389,7 @@ else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and Syste
 #   securityd  /usr/sbin/securityd   com.apple.securityd (com.apple.SecurityServer) the file keychains (SecKeychain*), root, at load; /private/var/db/mds, /Library/Keychains, keybags, SystemKeys
 #   authd      /usr/libexec/authd    com.apple.authd  the authorization database (/var/db/auth.db from /System/Library/Security/authorization.plist), root, on demand
 #   KeychainStasher /usr/libexec/KeychainStasher  com.apple.security.KeychainStasher, the agent that holds the stashed keychain master key, a job of the console user
+#   csparser   Security.framework/Versions/A/PlugIns/csparser.bundle  the parser of code requirements, loaded by Security.framework
 # Needs dyld's build tree (header tree in $WORK/oss) and llvm21; securityd also needs the IOKit repository (IOKitUser's power headers) and a few more open source trees (fetch-sources.sh).
 SEC_DIR=$(pear_repo Security "$SECURITY_DIR") || SEC_DIR=""
 if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -x /usr/local/llvm21/bin/ld64.lld ]; then
@@ -406,6 +407,9 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 		if [ -n "$IOKIT_DIR" ] && [ -d "$IOKIT_DIR/upstream/IOKitUser" ] && env $SECENV sh "$SEC_DIR/securityd/fetch-sources.sh" "$WORK/oss" >"$WORK/securityd.log" 2>&1 \
 			&& env $SECENV IOKITUSER="$IOKIT_DIR/upstream/IOKitUser" sh "$SEC_DIR/securityd/build.sh" "$WORK/sec-out/securityd-out" >>"$WORK/securityd.log" 2>&1 && [ -x "$WORK/sec-out/securityd-out/securityd" ]; then echo "securityd built"
 		else echo "NOTE: securityd did not build (see $WORK/securityd.log): the file keychains (SecKeychain*) have no daemon"; tail -5 "$WORK/securityd.log" 2>/dev/null; fi
+		# csparser.bundle, the code requirement parser that Security.framework loads (install.sh puts it in Security.framework/Versions/A/PlugIns); without it SecRequirementCreateWithString answers -50
+		if [ -f "$SEC_DIR/csparser/build.sh" ] && env $SECENV sh "$SEC_DIR/securityd/fetch-sources.sh" "$WORK/oss" >"$WORK/csparser.log" 2>&1 && env $SECENV sh "$SEC_DIR/csparser/build.sh" "$WORK/sec-out" >>"$WORK/csparser.log" 2>&1 && [ -x "$WORK/sec-out/csparser.bundle/Contents/MacOS/csparser" ]; then echo "csparser.bundle built"
+		else echo "NOTE: csparser.bundle did not build (see $WORK/csparser.log): SecRequirementCreateWithString answers -50"; tail -5 "$WORK/csparser.log" 2>/dev/null; fi
 		if sh "$SEC_DIR/install.sh" "$WORK/sec-out" "$ROOT" >>"$WORK/sec.log" 2>&1; then
 			echo "trustd built ($(ls "$ROOT/System/Library/Security/Certificates.bundle/Contents/Resources/Anchors" | wc -l | tr -d ' ') anchors)"
 		else echo "NOTE: Security/install.sh failed (see $WORK/sec.log)"; tail -5 "$WORK/sec.log"; fi
