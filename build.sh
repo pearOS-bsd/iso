@@ -5,6 +5,7 @@
 #   SKIP_SOFTWARE=1       the software (GNUstep stack, WindowServer, apps) is already built and installed under /usr/local
 #   Glass path (Liquid Glass of AppKit), ON by default since 2026-12-07: dyld is built with the extended version map (DYLD_VERSIONMAP_EXTRA=0 builds the old table), the Finder is linked with SDK 26.0
 #   (FC_SDK=14.0 links the classic Finder), the rc script macdesktop touches /tmp/ca-defer (macdesktop_ca_defer="NO" in rc.conf turns that off).  Which programs it reaches: docs/development/FINDER-PIXEL-DIFF.md 'Glass path in the ISO'
+#   PEAR_BASE=freebsd     build on FreeBSD's release tarballs instead of pearOS's own base and kernel (default pearos: github.com/pearOS-bsd/base; docs development/BASE.md)
 # The result: pearOS-UltraC0re-<arch>-<YY.MM>.iso (the year and month of the build; PEAROS_VERSION overrides), UEFI, Ploader first, FreeBSD's loader without screens, then the window server.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -129,11 +130,33 @@ cc -O2 -o /usr/local/bin/evdevprobe "$HERE/src/evdevprobe.c" 2>"$WORK/evdevprobe
 install -d /usr/local/sbin; cc -O2 -I"$WS/sdk/include" -o /usr/local/sbin/spctl "$HERE/src/spctl.c" "$WS/sdk/src/xattr.c"
 
 echo "== 2. FreeBSD $REL base and kernel"
-for s in base kernel; do
-	[ -f "$WORK/$s.txz" ] || fetch -q -o "$WORK/$s.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/$s.txz" || fetch -q -o "$WORK/$s.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/$s.txz"
-	tar -xpf "$WORK/$s.txz" --no-fflags -C "$ROOT"
-done
-python3 "$HERE/tools/patch_vt_logo.py" "$ROOT/boot/kernel/kernel" "$ROOT/boot/kernel/kernel" "$WSRV_DIR/src/splash_pear.inc" || echo "NOTE: the boot logo of the kernel was not changed"
+# PEAR_BASE=pearos (the default): base.txz and kernel.txz that pearOS builds from FreeBSD source (github.com/pearOS-bsd/base: our src.conf, kernel PEAROS and
+# boot logo), from that repository's release, checked against data/base.sha256.  PEAR_BASE=freebsd: FreeBSD's release tarballs, the logo patched into the
+# kernel binary.  data/base.tag names the release.  PEAR_BASE_DIR=dir takes the tarballs from a directory (checked the same way).
+PEAR_BASE="${PEAR_BASE:-pearos}"
+case "$ARCH" in amd64) BASEARCH=amd64 ;; *) BASEARCH=arm64 ;; esac
+case "$PEAR_BASE" in
+pearos)
+	BASE_TAG="$(cat "$HERE/data/base.tag")"; OWN="$WORK/base-own/$BASE_TAG"; mkdir -p "$OWN"
+	for s in base kernel src; do
+		f="$s-$BASEARCH.txz"
+		sum="$(awk -v f="$f" '$2 == f {print $1}' "$HERE/data/base.sha256")"
+		[ -n "$sum" ] || { echo "data/base.sha256 has no $f (PEAR_BASE=freebsd builds on FreeBSD's release)"; exit 1; }
+		if [ -n "$PEAR_BASE_DIR" ]; then cp "$PEAR_BASE_DIR/$f" "$OWN/$f"
+		elif [ ! -f "$OWN/$f" ]; then fetch -q -o "$OWN/$f" "https://github.com/pearOS-bsd/base/releases/download/$BASE_TAG/$f" || { echo "pearOS base $BASE_TAG: $f could not be fetched"; exit 1; }; fi
+		[ "$(sha256 -q "$OWN/$f")" = "$sum" ] || { echo "image check failed: $f of pearOS base $BASE_TAG is not the pinned file"; rm -f "$OWN/$f"; exit 1; }
+	done
+	for s in base kernel; do tar -xpf "$OWN/$s-$BASEARCH.txz" --no-fflags -C "$ROOT"; done
+	;;
+freebsd)
+	for s in base kernel; do
+		[ -f "$WORK/$s.txz" ] || fetch -q -o "$WORK/$s.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/$s.txz" || fetch -q -o "$WORK/$s.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/$s.txz"
+		tar -xpf "$WORK/$s.txz" --no-fflags -C "$ROOT"
+	done
+	python3 "$HERE/tools/patch_vt_logo.py" "$ROOT/boot/kernel/kernel" "$ROOT/boot/kernel/kernel" "$WSRV_DIR/src/splash_pear.inc" || echo "NOTE: the boot logo of the kernel was not changed"
+	;;
+*) echo "PEAR_BASE must be pearos or freebsd"; exit 1 ;;
+esac
 rm -rf "$ROOT/usr/lib32" "$ROOT/usr/tests" "$ROOT/usr/share/doc" "$ROOT/usr/share/examples" "$ROOT/usr/share/games" "$ROOT/usr/share/man" "$ROOT/usr/share/info" "$ROOT/usr/include" "$ROOT/usr/lib/clang" "$ROOT/usr/share/dtrace" "$ROOT/usr/share/sendmail" "$ROOT/usr/share/openssl"
 # the glyphs of pearOS (GLYPHS=own, the default): the catalogue (data), the licence text and the pointer to the source; wsbsd_macdeps links it in place of Apple's Assets.car at boot
 if [ "$GLYPHS" != apple ]; then
@@ -217,7 +240,9 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_kbdlig
 # the kernel module of the Clevo keyboard backlight (clevo_dchu, the DCHU ACPI device CLV0001): built against the kernel sources of the image's release (src.txz, only usr/src/sys is unpacked), the build machine need not have /usr/src
 # the kernel modules written for pearOS live in their own repositories (github.com/pearOS-bsd/virtio, github.com/pearOS-bsd/clevo_wmi): fetched here, at the branch or tag in PEAR_VIRTIO_REF / PEAR_CLEVO_REF (default main)
 SYSDIR=/usr/src/sys
-if [ ! -d "$SYSDIR/dev/acpica" ]; then
+if [ "$PEAR_BASE" = pearos ]; then	# the sources of exactly the kernel in the image
+	SYSDIR="$OWN/sys/usr/src/sys"; rm -rf "$OWN/sys"; mkdir -p "$OWN/sys"; tar -xf "$OWN/src-$BASEARCH.txz" -C "$OWN/sys"
+elif [ ! -d "$SYSDIR/dev/acpica" ]; then
 	SYSDIR="$WORK/src/usr/src/sys"
 	if [ ! -d "$SYSDIR/dev/acpica" ]; then
 		mkdir -p "$WORK/src"; [ -f "$WORK/src.txz" ] || fetch -q -o "$WORK/src.txz" "https://download.freebsd.org/releases/$RELDIR/$REL/src.txz" || fetch -q -o "$WORK/src.txz" "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/$RELDIR/$REL/src.txz" || true
@@ -386,6 +411,11 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
 		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
+		# Spotlight (d darwin/fseventsd and darwin/mds): the jobs com.apple.fseventsd and com.apple.metadata.mds as the Mac's launchd plists have them, both root and started at load.  mds indexes the running
+		# system in memory (docs/development/MDS.md); Apple's mdfind, mdls, mdutil and mdimport come from the owner's Mac (macdeps) through the links below
+		for n in fseventsd mds; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built: no Spotlight"; done
+		[ -x "$WORK/darwin-out/mds/out/mdworker" ] && install -m 755 "$WORK/darwin-out/mds/out/mdworker" "$ROOT/usr/libexec/pearos/mdworker"	# runs the importers of the owner's Mac (/System/Library/Spotlight, macdeps)
+		install -d "$ROOT/usr/bin"; for n in mdfind mdls mdutil mdimport; do ln -sfn /System/Volumes/usr/bin/$n "$ROOT/usr/bin/$n"; done
 		# cfprefsd has no stand-in: without it every CFPreferences call of a program of the Mac waits, so an image without ours is not made (PEAR_ALLOW_PARTIAL=1 overrides)
 		[ -x "$ROOT/usr/libexec/pearos/cfprefsd" ] || [ -n "$PEAR_ALLOW_PARTIAL" ] || { echo "ERROR: cfprefsd was not built (see $WORK/darwin.log)"; exit 1; }
 		for n in usernoted appleeventsd analyticsd filecoordinationd csnameddatad dmd useractivityd uninstalld pbs mediaremoted; do [ -x "$WORK/darwin-out/$n/out/$n" ] && install -m 755 "$WORK/darwin-out/$n/out/$n" "$ROOT/usr/libexec/pearos/$n" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: $n was not built"; done	# the other services the Dock looks up at start (research/docs/DOCK-SERVICES-2.md): jobs of the Mach launchd, started on demand (usernoted at load)
@@ -397,6 +427,8 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 		[ -x "$WORK/darwin-out/windowmanager/out/WindowManager" ] && install -m 755 "$WORK/darwin-out/windowmanager/out/WindowManager" "$ROOT/usr/libexec/pearos/WindowManager" && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/windowmanager/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: WindowManager was not built"	# the Dock's NSXPC peer com.apple.windowmanager.external and "click wallpaper to reveal desktop" (docs/development/DESKTOP-REVEAL.md): RunAtLoad, as the user
 		# the view-service broker (ViewBridgeAuxiliary) and the Quick Look jobs (QuickLookUIService, quicklookd, ui.helper, ThumbnailsAgent): jobs of the Mach launchd whose programs are Apple's own, from the cache disk (macdeps/framework-resources.sh); on demand, as the user (docs/development/QUICKLOOK.md)
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/viewbridge/launchd/*.plist "$D_DIR"/darwin/quicklook/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no Quick Look / ViewBridge job plists in d"
+		# the input method chain (InputMethodKit launch agent, Text Input Switcher, the services a text view asks for): Edit > Emoji & Symbols is TISLaunchCharacterPalette -> imklaunchagent -> Launch Services -> CharacterPalette
+		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/inputmethodkit/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no inputmethodkit job plists in d (no input method / Character Palette launch)"
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/appkit-xpc/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" 2>/dev/null || echo "NOTE: no appkit-xpc job in d (NSOpenPanel has no view service)"	# the open / save panel service (Apple's bundle from the cache disk, copied to /tmp/big/appkit-xpc by rc.d/wsbsd_macdeps)
 		# powerd (d/darwin/powerd): com.apple.PowerManagement.control, the battery of FreeBSD's ACPI for the IOKit.framework of the Mac programs (IOPS, IOPM assertions); rc.d/wsbsd_macstack then leaves out the stand-in
 		if [ -x "$WORK/darwin-out/powerd/out/powerd" ]; then
@@ -463,6 +495,11 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf /usr/local/share/wsbsd/Finder.app; install -d /usr/local/share/wsbsd; cp -R "$WORK/fc-out/Finder.app" /usr/local/share/wsbsd/Finder.app
 		# the layout step above (macfs.py install) has copied the placeholder directory into the image already: the Cocoa Finder goes over it
 		rm -rf "$ROOT/System/Library/CoreServices/Finder.app"; install -d "$ROOT/System/Library/CoreServices"; cp -R "$WORK/fc-out/Finder.app" "$ROOT/System/Library/CoreServices/Finder.app"; echo "Finder (Cocoa) built (SDK ${FC_SDK:-26.0})"
+		# the launchers section above put the Finder's place openers (Open-Computer ... at Finder.app/Contents/Applications, as on the Mac) into the old Finder.app: the rm -rf just before took
+		# them away (ISO 46 had no Finder.app/Contents/Applications), so they are copied again into the new bundle
+		if [ -d "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" ]; then
+			cp -R "$WORK/ln-out/System/Library/CoreServices/Finder.app/Contents/Applications" "$ROOT/System/Library/CoreServices/Finder.app/Contents/Applications" && echo "Finder place openers installed"
+		else echo "NOTE: no Finder place openers in $WORK/ln-out (the launchers did not build)"; fi
 	else echo "ERROR: the Cocoa Finder did not build (see $WORK/fc.log); the image has no other Finder"; tail -15 "$WORK/fc.log" 2>/dev/null; exit 1; fi
 else echo "NOTE: ControlCenter not built (needs apps/controlcenter-cocoa, the open SDK and darwinator)"; fi
 # /System/Library/CoreServices/SystemVersion.plist: the version of macOS that the programs of the Mac see (the release whose frameworks the owner's cache disk carries).  Without it
@@ -547,6 +584,7 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_mdns" 
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_launchd" "$ROOT/$d/rc.d/wsbsd_launchd"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_machrun" "$ROOT/$d/rc.d/wsbsd_machrun"; done
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_macdeps" "$ROOT/$d/rc.d/wsbsd_macdeps"; done
+for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_nomac" "$ROOT/$d/rc.d/wsbsd_nomac"; done	# off by default: runs our launchd in a no-Apple root (/usr/share/pearos/nomac-root) when there is no cache disk
 # APPLE_CMDS=DIR (default: unset, the FreeBSD commands only): the tree made on macOS by github.com/pearOS-bsd/cmds (tools/stage.py: DIR/root and DIR/root.list).
 # Installed beside FreeBSD's commands, never over them (rc and the boot use FreeBSD's); rc.d/wsbsd_applecmds puts them first in the PATH of login shells once Mach-O runs.
 if [ -n "$APPLE_CMDS" ]; then
