@@ -392,6 +392,8 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 		env $SECENV sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd.log" 2>&1 && [ -x "$WORK/sec-out/secd" ] && echo "secd built" || { echo "NOTE: secd did not build (see $WORK/secd.log): SecItemAdd answers -25291 (no com.apple.securityd.xpc)"; tail -5 "$WORK/secd.log"; }
 		# authd (Apple's authorization daemon, com.apple.authd, root, on demand): AuthorizationCreate / CopyRights of Security.framework and secinitd's file operations ask it; without it every client gets -60008
 		env $SECENV sh "$SEC_DIR/build-authd.sh" "$WORK/sec-out" >"$WORK/authd.log" 2>&1 && [ -x "$WORK/sec-out/authd" ] && echo "authd built" || { echo "NOTE: authd did not build (see $WORK/authd.log): Authorization* calls fail (no com.apple.authd)"; tail -5 "$WORK/authd.log"; }
+		# the password check of authd: Apple's pam_opendirectory and pam_permit (/usr/lib/pam), which ask opendirectoryd (authorizationhost is built by build-authd.sh)
+		env $SECENV sh "$SEC_DIR/build-pam.sh" "$WORK/sec-out" >"$WORK/pam.log" 2>&1 && [ -f "$WORK/sec-out/pam_opendirectory.so.2" ] && echo "pam_opendirectory built" || { echo "NOTE: pam_opendirectory did not build (see $WORK/pam.log): no password is accepted by authd"; tail -5 "$WORK/pam.log"; }
 		env $SECENV SYSTEM=1 sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd-system.log" 2>&1 && [ -x "$WORK/sec-out/securityd_system" ] && echo "securityd_system built" || { echo "NOTE: securityd_system did not build (see $WORK/secd-system.log): the system keychain has no daemon"; tail -5 "$WORK/secd-system.log"; }
 		# the keychain stasher agent (/usr/libexec/KeychainStasher) and Apple's client side for securityd (sec-out/stasher-iface.o, linked by securityd/build.sh when it is there)
 		env $SECENV sh "$SEC_DIR/build-stasher.sh" "$WORK/sec-out" >"$WORK/stasher.log" 2>&1 && [ -x "$WORK/sec-out/KeychainStasher" ] && echo "KeychainStasher built" || { echo "NOTE: the keychain stasher did not build (see $WORK/stasher.log): securityd answers -36 for the stash calls"; tail -5 "$WORK/stasher.log"; }
@@ -419,6 +421,9 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 	if sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then
 		install -d "$ROOT/usr/libexec/pearos"
 		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd mdnsresponder/out/mdnsresponder secinitd/out/secinitd containermanagerd/out/containermanagerd; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
+		# OpenDirectory.framework reads the arguments of every call from this file and sends nothing without it; ours has the calls opendirectoryd serves, the Mac's own file is kept when there
+		OS="$ROOT/System/Library/OpenDirectory/request-schema.plist"
+		[ -f "$OS" ] || { [ -f "$D_DIR/darwin/opendirectoryd/request-schema.plist" ] && install -d "${OS%/*}" && install -m 644 "$D_DIR/darwin/opendirectoryd/request-schema.plist" "$OS"; } || echo "NOTE: no OpenDirectory request schema"
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
 		for n in opendirectoryd distnoted cfprefsd runningboardd mdnsresponder secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
@@ -653,6 +658,11 @@ done
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
 mkdir -p "$ROOT/Users/alex"
+# the Mac's group of administrators, admin (gid 80): authd's "authenticate-admin" rights ask for a member of it.  FreeBSD's www has the same number, so admin stands before it (getgrgid(80) is admin, as on a Mac)
+for d in etc private/etc; do
+	[ -f "$ROOT/$d/group" ] && ! grep -q '^admin:' "$ROOT/$d/group" || continue
+	awk '/^www:/ && !a { print "admin:*:80:root,alex"; a = 1 } { print } END { if (!a) print "admin:*:80:root,alex" }' "$ROOT/$d/group" > "$ROOT/$d/group.new" && cat "$ROOT/$d/group.new" > "$ROOT/$d/group"; rm -f "$ROOT/$d/group.new"
+done
 for d in usr/local/etc etc; do mkdir -p "$ROOT/$d"; done
 if [ -x "$ROOT/usr/local/bin/sudo" ] || pkg info -e sudo >/dev/null 2>&1; then printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$ROOT/usr/local/etc/sudoers"; chmod 440 "$ROOT/usr/local/etc/sudoers"; fi
 printf 'permit persist :wheel\npermit nopass root\n' > "$ROOT/usr/local/etc/doas.conf"; cp "$ROOT/usr/local/etc/doas.conf" "$ROOT/etc/doas.conf" 2>/dev/null
