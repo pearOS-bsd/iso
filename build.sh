@@ -752,6 +752,15 @@ esac
 # the local time zone: a link into /var/db/timezone as on a Mac (CoreFoundation takes the zone's name from it); UTC until the owner chooses
 for d in etc private/etc; do [ -d "$ROOT/$d" ] && ln -sfn /var/db/timezone/zoneinfo/UTC "$ROOT/$d/localtime"; done
 for d in etc private/etc; do [ -d "$ROOT/$d" ] || continue; rm -f "$ROOT/$d/resolv.conf"; ln -s /var/run/resolv.conf "$ROOT/$d/resolv.conf"; done
+# the Mac's names that our launchers take the place of (Mission Control, Siri, Time Machine ...; apps-loop.sh lists its own): wsbsd_macdeps must not bring
+# the Mac's skeleton of them back at boot, and the layout check does not miss them
+if [ -f "$WORK/ln-out/bundles.txt" ]; then
+	install -d "$ROOT/usr/share/pearos"
+	{ cat "$ROOT/usr/share/pearos/apps-replaced.txt" 2>/dev/null
+	  while IFS='|' read -r macp ourp; do [ "$macp" != "$ourp" ] && case "$macp" in System/Applications/*.app) echo "${macp#System/Applications/}" ;; esac; done < "$WORK/ln-out/bundles.txt"
+	} | sort -u > "$WORK/apps-replaced.txt"
+	cp "$WORK/apps-replaced.txt" "$ROOT/usr/share/pearos/apps-replaced.txt"
+fi
 python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" || { echo "layout check failed"; [ -n "$LAYOUT_STRICT" ] && exit 1; }
 
 # the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)

@@ -144,7 +144,11 @@ def verify(root, manifest):
     if links:
         print("SYMLINKS (%d), for example:" % len(links)); [print("  " + l) for l in links[:15]]; bad = 1
     dirs = [(p) for t, _, p, _ in all_entries(manifest) if t == "d"]
-    missing = [p for p in dirs if not os.path.isdir(dest(root, p))]
+    # a bundle of the Mac that one of ours replaces under another name (usr/share/pearos/apps-replaced.txt) is not missing
+    try:
+        with open(dest(root, "/usr/share/pearos/apps-replaced.txt")) as f: gone = tuple("/System/Applications/" + l.strip() for l in f if l.strip())
+    except FileNotFoundError: gone = ()
+    missing = [p for p in dirs if not os.path.isdir(dest(root, p)) and not (p in gone or p.startswith(tuple(g + "/" for g in gone)))]
     incomplete = []
     for dp, dn, fn in os.walk(root):
         if dp.endswith(".framework") and os.path.isdir(os.path.join(dp, "Versions", "Current", "Resources")) and os.path.isdir(os.path.join(dp, "Resources")):
