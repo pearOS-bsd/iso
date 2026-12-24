@@ -1,0 +1,18 @@
+#!/bin/sh
+# Apple's open source commands (github.com/pearOS-bsd/cmds, only in images built with APPLE_CMDS=...): laid out as on the Mac under
+# /usr/libexec/pearos/apple-cmds.  They are Mach-O programs, so they are offered to login shells only after one of them has run on this
+# machine (dyld and libSystem come with wsbsd_macdeps).  FreeBSD's own commands stay where they are: rc and the boot never use these.
+. /usr/libexec/pearos/boot/common.sh
+name="wsbsd_applecmds"
+: ${wsbsd_applecmds_enable:=YES}
+wsbsd_applecmds_start()
+{
+	r=/usr/libexec/pearos/apple-cmds
+	rm -f /var/run/pearos-applecmds.path
+	if [ "$(timeout 20 $r/bin/echo ok 2>/dev/null)" != ok ]; then
+		echo "wsbsd_applecmds: Mach-O programs do not run here; the FreeBSD commands stay."
+		return 0
+	fi
+	echo "$r/usr/local/bin:$r/bin:$r/sbin:$r/usr/bin:$r/usr/sbin" > /var/run/pearos-applecmds.path
+}
+boot_run "$@"

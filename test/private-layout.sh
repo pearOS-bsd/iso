@@ -9,5 +9,5 @@ python3 "$H/tools/macfs.py" private "$T" >/dev/null	# a second run changes nothi
 for d in etc var tmp; do [ "$(readlink "$T/$d")" = "private/$d" ] || { echo "FAIL /$d is not a link into /private"; exit 1; }; done
 [ "$(cat "$T/etc/passwd")" = live ] && [ "$(cat "$T/etc/pam.d/login")" = only ] && [ -d "$T/etc/rc.d" ] && [ -d "$T/var/db/mds" ] || { echo "FAIL content lost in the merge"; exit 1; }
 [ -k "$T/private/tmp" ] || { echo "FAIL /private/tmp lost its mode"; exit 1; }
-sh -n "$H/overlay/etc-rc.d-pearos_private"
+sh -n "$H/launchd/libexec/pearos_private"
 echo "ok private layout"

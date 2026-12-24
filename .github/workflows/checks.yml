@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: The shell scripts parse
-        run: for f in build.sh licenses/audit.sh tools/runtime-libs.sh overlay/etc-rc.d-*; do sh -n "$f" || exit 1; done
+        run: for f in build.sh licenses/audit.sh tools/runtime-libs.sh overlay/etc-rc.d-* launchd/libexec/* launchd/install.sh; do sh -n "$f" || exit 1; done
       - name: The keychain directories of the live medium are writable
         run: sh test/live-keychains.sh
       - name: The rescue watchdog

@@ -1,0 +1,45 @@
+#!/bin/sh
+# The live medium is read-only: /usr/local (the desktop, the frameworks, and what pkg installs) gets a writable layer in memory (unionfs: new and changed files go to /var/overlay, the medium shows through).
+. /usr/libexec/pearos/boot/common.sh
+name="wsbsd_overlay"
+# unionfs (FreeBSD) deadlocks under the parallel file access of the desktop starting on a fast machine (KVM, real hardware): the desktop programs and the file system calls of the session script
+# hung for good (tested: the same image reaches the desktop at once with the mount left out). So the writable layer is NOT mounted at boot any more; `service wsbsd_overlay writable` mounts it
+# when it is wanted (pkg install on the live medium, a .app dragged into /Applications), best before the desktop does much, or from a text console.
+wsbsd_overlay_start()
+{
+	mkdir -p /var/run
+	# /var/db/timezone as on a Mac (/var is in memory): the zone files of the image (/usr/share/zoneinfo.default, iso/tools/tzdata.sh) under
+	# tz/<version>.1.0/zoneinfo, and the link zoneinfo to it.  CoreFoundation and the Mac's libc read them there; /etc/localtime links into it.
+	Z=/usr/share/zoneinfo.default
+	if [ -f "$Z/+VERSION" ]; then
+		v=$(cat "$Z/+VERSION").1.0
+		mkdir -p /var/db/timezone/tz/$v && cp -R "$Z" /var/db/timezone/tz/$v/zoneinfo && ln -sfn /var/db/timezone/tz/$v/zoneinfo /var/db/timezone/zoneinfo
+	fi
+	sysctl -q kern.coredump=0	# a crashing Mac program would write a core file of 500 MB into /var, which is memory
+	[ -s /var/run/resolv.conf ] || printf 'nameserver 10.0.2.3\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /var/run/resolv.conf
+	mount | grep -q " on /Volumes " || mount -t tmpfs -o mode=1777 tmpfs /Volumes 2>/dev/null
+	# /Library/Caches is written by the services of the Mac (iconservicesd: com.apple.iconservices.store); drwxrwxrwt like the Mac's, in memory: the medium is read-only
+	[ -d /Library/Caches ] && ! mount | grep -q " on /Library/Caches " && mount -t tmpfs -o mode=1777 tmpfs /Library/Caches 2>/dev/null
+	# The file keychains: securityd writes /private/var/db (mds/messages, SystemKeys, keybags; all of /private/var is in memory, rc.d/pearos_private) and
+	# /Library/Keychains (System.keychain, made by the job com.apple.systemkeychain).  On a read-only root securityd dies with SIGSEGV (no shared memory file for
+	# its notifications), so it is put in memory with what the image has in it.  A writable (installed) root keeps it on disk.
+	if mount | grep " on / " | grep -q read-only; then
+		memdir /Library/Keychains
+	fi
+}
+# a memory file system over DIR that keeps its files, owners and modes
+memdir()
+{
+	[ -d "$1" ] && ! mount | grep -q " on $1 " || return 0
+	tar -C "$1" -cpf /var/run/memdir.tar . && mount -t tmpfs tmpfs "$1" && tar -C "$1" -xpf /var/run/memdir.tar
+	rm -f /var/run/memdir.tar
+}
+wsbsd_overlay_writable()
+{
+	kldload -n unionfs >/dev/null 2>&1
+	mount | grep -q " on /usr/local (unionfs" && return 0
+	mkdir -p /var/overlay/usr_local && mount -t unionfs -o noatime /var/overlay/usr_local /usr/local
+	# /Applications takes what the user drags into it (a .app from a disk image): memory, the medium is read-only
+	mkdir -p /var/overlay/applications && chmod 775 /var/overlay/applications && chgrp wheel /var/overlay/applications && mount -t unionfs -o noatime /var/overlay/applications /Applications 2>/dev/null
+}
+boot_run "$@"

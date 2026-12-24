@@ -1,0 +1,10 @@
+#!/bin/sh
+# System Integrity Protection, inheritance: an installer that creates something in a protected directory leaves it without a mark (the kernel policy
+# cannot mark by itself on every file system); /usr/libexec/mkrootless gives it the mark the configuration asks for.  Only when the policy is loaded
+# (csrutil enable, from the recovery system); otherwise this does nothing.  docs/development/SIP.md, "Updates".  A daemon of launchd: it stays in the foreground.
+. /usr/libexec/pearos/boot/common.sh
+: ${mkrootless_interval:="10"}
+: ${mkrootless_paths:="/System /bin /sbin /lib /libexec /usr /etc/rc.d /boot"}
+sysctl -n security.mac.rootless.unmarked >/dev/null 2>&1 || { echo "mkrootless: protection is off (csrutil enable turns it on)"; exit 0; }
+[ -x /usr/libexec/mkrootless ] || exit 0
+exec /usr/libexec/mkrootless -w ${mkrootless_interval} -r / /System/Library/Sandbox/rootless.conf ${mkrootless_paths}

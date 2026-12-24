@@ -1,0 +1,22 @@
+#!/bin/sh
+# Metal for the Mac's programs: pear-metal-helper (github.com/pearOS-bsd/metal2vulkan, branch pearos, GPL-2.0-or-later: a separate program, its licence and
+# source in /usr/local/share/licenses/pear-metal-helper) runs the Metal work of /System/Library/Extensions/PearMetalDriver.bundle (Metal repository, BSD) on a
+# Vulkan device (Mesa: the GPU's driver, else lavapipe on the CPU), behind the socket /var/run/pear-metal.sock.  Apple's Metal.framework (from the cache disk)
+# finds the driver through darwinator's IOAccelerator node.  WindowServer's glass and IconServices' layered icons need it.
+. /usr/libexec/pearos/boot/common.sh
+name="wsbsd_metal"
+H=/usr/local/libexec/pear-metal-helper
+pidfile="/var/run/pear-metal-helper.pid"
+wsbsd_metal_start()
+{
+	[ -x $H ] || return 0
+	rm -f /var/run/pear-metal.sock
+	mkdir -p /var/cache/pear-metal	# the shader cache ($XDG_CACHE_HOME/metal2vulkan; without it the helper looked in /.cache, read-only, and every device request failed)
+	env XDG_CACHE_HOME=/var/cache/pear-metal daemon -f -p $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
+}
+wsbsd_metal_stop()
+{
+	[ -f $pidfile ] && kill "$(cat $pidfile)" 2>/dev/null; rm -f $pidfile /var/run/pear-metal.sock
+}
+: ${wsbsd_metal_enable:="YES"}
+boot_run "$@"

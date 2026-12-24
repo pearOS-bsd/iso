@@ -1,6 +1,6 @@
 #!/bin/sh
-# the choice of the default sound card (overlay/etc-rc.d-wsbsd_sound) on copies of /dev/sndstat: sh test/sound-pick.sh
-S="$(cd "$(dirname "$0")/.." && pwd)/overlay/etc-rc.d-wsbsd_sound"; T="$(mktemp)"; fail=0
+# the choice of the default sound card (launchd/libexec/wsbsd_sound) on copies of /dev/sndstat: sh test/sound-pick.sh
+S="$(cd "$(dirname "$0")/.." && pwd)/launchd/libexec/wsbsd_sound"; T="$(mktemp)"; fail=0
 check() { # expected unit (empty: leave the default), name, sndstat lines
 	printf 'Installed devices:\n%b' "$3" > "$T"; got="$(sh "$S" pick "$T")"
 	if [ "$got" = "$1" ]; then echo "ok   $2"; else echo "FAIL $2: got '$got', expected '$1'"; fail=1; fi

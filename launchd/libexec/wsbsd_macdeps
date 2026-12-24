@@ -1,0 +1,248 @@
+#!/bin/sh
+# The owner's Mac files (never part of the image): the disk labelled MACCACHE (made by macdeps from the owner's own Mac: the dyld shared cache under Preboot/Cryptexes/OS/System/Library/dyld and, at the
+# root, `dyld` (the thin x86_64 slice of the Mac's /usr/lib/dyld) and Fonts/).  When the disk is attached: it is mounted read-only on /System/Volumes, /System/Library gets the `dyld` link to the cache and /usr/lib the
+# Mac's dyld (both through nullfs over a tmpfs copy, the image itself is read-only), the kernel's Mach-O support is switched to its own dyld path (kern.darwinator.dyld=1) and the files of the Mac go to dyld
+# instead of machrun.  Without the disk nothing changes: the programs of the Mac that need the cache do not start, the rest of the desktop is the same.  (Found 2026-11-20: the image had none of this, so the
+# Control Center of the Mac side never started in the VM and the top bar's own panel, which has no Edit Controls, was the only one.)
+. /usr/libexec/pearos/boot/common.sh
+name="wsbsd_macdeps"
+# link_files SRC DST: a symlink in DST for every file under SRC, with its folders (test/macdeps-links.sh).  SRC is absolute.  One cp(1) for the whole
+# tree (-Rs: links instead of copies): a mkdir and a ln per file took most of the minutes of a boot.  "$1/." = the contents of SRC, not SRC itself
+link_files()
+{
+	mkdir -p "$2" && cp -Rsf "$1/." "$2/"
+}
+
+# plist_key FILE KEY: the string value of the first key of that name of an XML plist (on its line or a later one).  awk, line by line: the sed over the whole file
+# joined into one line took over a minute of the boot on the large Info.plists of the Mac (test/macdeps-plist.sh)
+plist_key()
+{
+	awk -v k="<key>$2</key>" '!f { i = index($0, k); if (!i) next; f = 1; $0 = substr($0, i + length(k)) }
+		match($0, /<string>[^<]*<\/string>/) { print substr($0, RSTART + 8, RLENGTH - 17); exit }
+		/<[a-z]/ { exit }' "$1"
+}
+# the bundles of /tmp/big/apps keep the image's Info.plist, but the icon the Mac's plist names (CFBundleIconFile / CFBundleIconName: Mail's is ApplicationIcon, Contacts' is Contacts) is what the
+# Assets.car and the icns files of the disk hold: where the image's bundle has no file of the name its own plist gives, the disk's two keys are put into the image's plist (without them the Dock draws the blank placeholder)
+fix_app_icons()
+{
+	( cd /tmp/big/apps && find . -maxdepth 3 -name '*.app' -type d ) | sed "s,^\./,," | while read -r b; do
+		o="/tmp/big/apps/$b/Contents/Info.plist"; d="/System/Volumes/System/Applications/$b/Contents/Info.plist"
+		[ -f "$o" ] && [ ! -L "$o" ] && [ -f "$d" ] || continue
+		oi=$(plist_key "$o" CFBundleIconFile); [ -n "$oi" ] && { [ -e "/tmp/big/apps/$b/Contents/Resources/$oi.icns" ] || [ -e "/tmp/big/apps/$b/Contents/Resources/$oi" ]; } && continue
+		f=$(plist_key "$d" CFBundleIconFile); n=$(plist_key "$d" CFBundleIconName); [ -n "$f$n" ] || continue
+		sed -i '' -e '/CFBundleIconFile/d' -e '/CFBundleIconName/d' "$o"
+		sed -i '' -e "1,/<dict>/s,<dict>,<dict><key>CFBundleIconFile</key><string>${f:-$n}</string><key>CFBundleIconName</key><string>${n:-$f}</string>," "$o"
+	done
+	return 0
+}
+
+# mac_fonts SRC DST MODE: the image carries the fonts of pearOS at Apple's file and PostScript names (pearOS-bsd/fonts, build.sh FONTS=own).  MODE mac (the default): the Mac's fonts of the
+# cache disk (macdeps/fonts.sh) are copied over them, file by file, so where the disk has Apple's font that one is used.  MODE own: nothing is copied, every name shows the fonts of pearOS
+# (to compare the two: wsbsd_fonts="own" in rc.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
+mac_fonts()
+{
+	[ "$3" != own ] && [ -d "$1" ] && cp -R "$1"/* "$2"/ 2>/dev/null
+	return 0
+}
+
+# mdlog LABEL: the seconds since the start of this script, in /var/log/wsbsd_macdeps.log (where the minutes of a boot with the 7 GB cache disk go)
+mdlog()
+{
+	echo "$(( $(date +%s) - ${MD_T0:-0} )) $1" >> /var/log/wsbsd_macdeps.log
+}
+
+# hide_elf DIR DEST: every ELF file under DIR/Frameworks and DIR/PrivateFrameworks goes to DEST (test/runtime-switch.sh)
+hide_elf()
+{
+	mkdir -p "$2"
+	find "$1/Frameworks" "$1/PrivateFrameworks" -type f -perm -u+x 2>/dev/null | while read -r e; do
+		if [ "$(head -c4 "$e" | tail -c3)" = ELF ]; then mv -f "$e" "$2/"; fi
+	done
+	return 0
+}
+
+wsbsd_macdeps_start()
+{
+	MD_T0=$(date +%s); mdlog start
+	D=/dev/msdosfs/MACCACHE
+	[ -e $D ] || return 0
+	kldstat -q -m darwinator || kldload darwinator 2>/dev/null || return 0
+	mkdir -p /System/Volumes
+	mount | grep -q " /System/Volumes " || mount -t msdosfs -o ro $D /System/Volumes || return 0
+	[ -f /System/Volumes/dyld ] && [ -d /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld ] || { echo "wsbsd_macdeps: the cache disk has no dyld or no shared cache"; return 0; }
+	mkdir -p /tmp/big && mount -t tmpfs -o size=900m tmpfs /tmp/big || return 0
+	mkdir -p /tmp/big/sl /tmp/big/ul; mdlog tmpfs
+	cp -a /System/Library/. /tmp/big/sl/ && cp -a /usr/lib/. /tmp/big/ul/ || return 0
+	mdlog copied
+	ln -sf /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld /tmp/big/sl/dyld
+	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
+	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
+	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
+	mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts "$wsbsd_fonts"; mdlog fonts-$wsbsd_fonts
+	# the applications of the system as the owner's Mac has them (macdeps/app-resources.sh: each bundle's Info.plist, icon files and asset catalog; Launch Services, IconServices and the Dock read them):
+	# /System/Applications is laid over the skeletons of the image (read-only, from the disk), the bundles of CoreServices are copied into the tmpfs copy of /System/Library.  Safari needs nothing:
+	# its bundle is on the disk at Preboot/Cryptexes/App/System/Applications, which is the path a Mac has under /System/Volumes.
+	# the feature flags: the image carries its own (build.sh FEATUREFLAGS=own: written from iso/data/featureflags, already in the tmpfs copy above).  wsbsd_featureflags="mac" lays the Mac's
+	# files from the cache disk over them (macdeps/feature-flags.sh), for comparing; "AUTO" does that only when the image has none of its own.  os_feature_enabled reads them.
+	if [ "$wsbsd_featureflags" = mac ] || { [ "$wsbsd_featureflags" = AUTO ] && [ ! -f /tmp/big/sl/FeatureFlags/Global.plist ]; }; then
+		[ -d /System/Volumes/System/Library/FeatureFlags ] && mkdir -p /tmp/big/sl/FeatureFlags && cp -R /System/Volumes/System/Library/FeatureFlags/. /tmp/big/sl/FeatureFlags/
+	fi
+	mdlog featureflags-$wsbsd_featureflags
+	# what the Mac's frameworks read in /System/Library outside their bundles (macdeps/system-resources.sh): the keyboard layout database (without it a key event has no characters),
+	# the system appearance catalogs (AppKit's system images) and CoreTypes (the type icons: the Dock's Trash, IconServices' fallbacks).  Links to the read-only disk, not copies
+	# (CoreTypes alone is 212 MB; the image has empty skeletons of these bundles)
+	for k in "Keyboard Layouts" Spotlight CoreServices/SystemAppearance.bundle CoreServices/CoreTypes.bundle Components Sounds LoginPlugins CoreServices/Finder.app/Contents/Resources/MyLibraries; do	# Components, Sounds, LoginPlugins: the audio components, alert sounds and the volume keys' sound
+		[ -d "/System/Volumes/System/Library/$k" ] || continue
+		link_files "/System/Volumes/System/Library/$k" "/tmp/big/sl/$k"
+	done
+	# the services that stay unrestricted (macdeps/system-resources.sh, 3 KB): pbs (d/darwin/pbs) reads it from /System/Library/CoreServices
+	[ -f /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist ] && mkdir -p /tmp/big/sl/CoreServices && cp /System/Volumes/System/Library/CoreServices/com.apple.NSServicesRestrictions.plist /tmp/big/sl/CoreServices/
+	# the service bundles of the system (macdeps/system-resources.sh): their Info.plist (NSServices) and ServicesMenu.strings, links to the read-only disk (the image has empty folders): pbs lists their services
+	[ -d /System/Volumes/System/Library/Services ] && link_files /System/Volumes/System/Library/Services /tmp/big/sl/Services
+	# the system trust store of the Mac (macdeps/system-resources.sh): trustd (Security repository) reads Anchors/ (290 anchors), Anchors.plist (types and policy limits) and the Valid snapshot from
+	# Certificates.bundle/Contents/Resources as Apple's does.  The image has the open 158 roots (type system); with the disk the files of the Mac take their place (links to the read-only disk).
+	# Without the disk the 119 custom anchors (limits to Apple policies) and the 13 test anchors are absent, and so is the Valid snapshot (docs TRUSTD-SECD.md section 12)
+	TR=/System/Volumes/System/Library/Security/Certificates.bundle/Contents/Resources; TT=/tmp/big/sl/Security/Certificates.bundle/Contents/Resources
+	if [ -d $TR/Anchors ] && [ -f $TR/Anchors.plist ] && [ -d $TT ]; then
+		for f in $(ls $TR); do rm -rf "$TT/$f"; ln -sf "$TR/$f" "$TT/$f"; done
+		mdlog "trust store of the Mac: $(ls $TR/Anchors | wc -l | tr -d ' ') anchors"
+	fi
+	# the Mac's coreservicesd (macdeps/system-resources.sh): taken from the cache disk only for wsbsd_coreservicesd_enable=mac, or for AUTO in an image that has not ours
+	# (ours, /usr/libexec/pearos/coreservicesd, is what AUTO runs: rc.d/wsbsd_macstack)
+	case "$wsbsd_coreservicesd_enable" in mac|MAC) true ;; own|OWN|[Nn][Oo]) false ;; *) [ ! -x /usr/libexec/pearos/coreservicesd ] ;; esac && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
+	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
+	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
+	# (links to the read-only disk, not copies: QuartzCore's default.metallib alone is 153 MB and the tmpfs holds the whole of /System/Library)
+	mdlog links1
+	for k in Frameworks PrivateFrameworks; do
+		[ -d /System/Volumes/System/Library/$k ] || continue
+		# csparser.bundle is our own (Security repository): a cache disk made before macdeps stopped copying Apple's one must not take its place
+		own=/tmp/big/sl/$k/Security.framework/Versions/A/PlugIns/csparser.bundle
+		if [ -f $own/Contents/MacOS/csparser ] && [ ! -L $own/Contents/MacOS/csparser ]; then mv $own /tmp/big/csparser.own; else own=; fi
+		link_files /System/Volumes/System/Library/$k /tmp/big/sl/$k
+		[ -n "$own" ] && rm -rf $own && mv /tmp/big/csparser.own $own
+		# the image's frameworks have real directories (no links) for Resources and Versions/Current: NSBundle looks there (RenderBox's default.metallib), so the files go there too
+		( cd /System/Volumes/System/Library/$k && find . -type d -path '*.framework/Versions/*/Resources' -prune ) | sed "s,^\./,," | while read -r d; do
+			fw="${d%%.framework/*}.framework"
+			for t in Resources Versions/Current/Resources; do
+				[ -d "/tmp/big/sl/$k/$fw/$t" ] && link_files "/System/Volumes/System/Library/$k/$d" "/tmp/big/sl/$k/$fw/$t"
+			done
+		done
+	done
+	mdlog resources
+	# the SF Symbols catalogs: the Mac has /System/Library/CoreServices/CoreGlyphs*.bundle as links into SFSymbols.framework (macdeps/framework-resources.sh brings the bundles)
+	for b in CoreGlyphs CoreGlyphsPrivate; do [ -d /tmp/big/sl/PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle ] && mkdir -p /tmp/big/sl/CoreServices && ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/$b.bundle /tmp/big/sl/CoreServices/$b.bundle; done
+	# GLYPHS=own images carry their own glyph catalogue (usr/share/pearos/glyphs, pearOS-bsd/glyphs, GPL-3.0 data): it takes the place of Apple's Assets.car of the CoreGlyphs bundle
+	if [ -f /usr/share/pearos/glyphs/CoreGlyphs.car ]; then
+		R=/tmp/big/sl/PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/CoreGlyphs.bundle/Contents/Resources
+		mkdir -p "$R" /tmp/big/sl/CoreServices && ln -sf /usr/share/pearos/glyphs/CoreGlyphs.car "$R/Assets.car"
+		ln -sfn ../PrivateFrameworks/SFSymbols.framework/Versions/A/Resources/CoreGlyphs.bundle /tmp/big/sl/CoreServices/CoreGlyphs.bundle
+	fi
+	# the pictures of pearOS (/usr/share/pearos/icons/CoreTypes, pearOS-bsd/glyphs artwork/, GPL-3.0 data) take the place of the same-named icns of the Mac's CoreTypes bundle (folders, documents, the Trash ...);
+	# the Mac's other icns files stay (device pictures ...).  IconServices, LaunchServices and the Dock look the files up by name.
+	if [ -d /usr/share/pearos/icons/CoreTypes ]; then
+		R=/tmp/big/sl/CoreServices/CoreTypes.bundle/Contents/Resources
+		mkdir -p "$R"
+		for f in /usr/share/pearos/icons/CoreTypes/*.icns; do [ -f "$f" ] && ln -sf "$f" "$R/${f##*/}"; done
+	fi
+	# (an Info.plist of the image that names an executable belongs to a program of our own that lives there, as the session's Dock and Finder: it stays; a skeleton's is replaced)
+	for b in /System/Volumes/System/Library/CoreServices/*.app; do
+		[ -d "$b" ] || continue
+		t=/tmp/big/sl/CoreServices/${b##*/}
+		mkdir -p "$t/Contents/Resources"
+		cp "$b"/Contents/Resources/* "$t/Contents/Resources/" 2>/dev/null
+		grep -q CFBundleExecutable "$t/Contents/Info.plist" 2>/dev/null || cp "$b/Contents/Info.plist" "$t/Contents/Info.plist"
+	done
+	# umbrella frameworks as on a Mac: Foo.framework/Frameworks is a LINK to Versions/<V>/Frameworks (the image carries copies, it has no links).  dyld resolves a dlopen() path in the file system
+	# before it asks the shared cache, so with a copy there the alias path leads nowhere: CoreGraphics could not load ATS' libFontRegistry and drew no text of a PDF with fonts not embedded.
+	# A sub-framework with an empty Versions directory (ATS: its files are Apple's and are in the cache) gets Versions/A for the same reason.
+	for u in /tmp/big/sl/Frameworks/*.framework /tmp/big/sl/PrivateFrameworks/*.framework; do
+		[ -d "$u/Frameworks" ] && [ ! -L "$u/Frameworks" ] || continue
+		for v in "$u"/Versions/*; do
+			[ "${v##*/}" != Current ] && [ -d "$v/Frameworks" ] || continue
+			rm -rf "$u/Frameworks"; ln -s "Versions/${v##*/}/Frameworks" "$u/Frameworks"; break
+		done
+	done
+	for e in /tmp/big/sl/Frameworks/*.framework/Versions/*/Frameworks/*.framework/Versions; do
+		[ -d "$e" ] && [ -z "$(ls -A "$e")" ] && mkdir -p "$e/A/Resources"
+	done
+	# the agents start their programs through /usr/lib/dyld (the ELF launcher of the image): the Mac's dyld cannot start our ELF programs, and the kernel starts a Mach-O one by itself now
+	for f in /tmp/big/sl/LaunchAgents/*.plist; do [ -f "$f" ] && sed -i '' 's#<string>/usr/lib/dyld</string>##' "$f"; done
+	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, rc.d/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
+	# unbound context became a full-screen window that took every click, windows could not be moved)
+	[ -f /usr/libexec/pearos/jobs/com.apple.Dock.agent.plist ] && rm -f /tmp/big/sl/LaunchAgents/com.apple.Dock.agent.plist
+	# the open / save panel's view service: launchd of d refuses a program under AppKit.framework/.../XPCServices (the executable there is a link into the cache disk), so the bundle is copied to a real
+	# directory (350 KB) that the job com.apple.appkit.xpc.openAndSavePanelService names (d/darwin/appkit-xpc)
+	X=/System/Volumes/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc
+	[ -d "$X" ] && mkdir -p /tmp/big/appkit-xpc && cp -R "$X" /tmp/big/appkit-xpc/
+	mdlog frameworks
+	# wsbsd_runtime="own": rc.d/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
+	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
+	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; }; then
+		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
+	fi
+	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
+	# /System/Applications: the image's bundles (the programs of apps-loop.sh: Contents/MacOS/...) plus the disk's skeleton files (icons, asset catalogs, Info.plist of bundles the image does not have) linked in.  The old plain nullfs of the
+	# disk's directory HID every program of the image: the bundle of the disk has no Contents/MacOS, so the apps built on FreeBSD (AirPort Utility, Audio MIDI Setup, Automator, Pear Store ...) could not start (first run, 2026-12-19)
+	if [ -d /System/Volumes/System/Applications ]; then
+		# a file the image has stays the image's (our Info.plist: the Mac's Automator Info.plist names NSDocumentClass AMDocument, and NSDocumentController answers "No document could be created"): the disk only adds what is missing
+		mkdir -p /tmp/big/apps && cp -a /System/Applications/. /tmp/big/apps/ && for b in /System/Volumes/System/Applications/* /System/Volumes/System/Applications/.[!.]*; do
+			[ -e "$b" ] || continue
+			# the Mac's bundle of a name that one of ours replaces (FaceTime -> FakeTime, Games -> Pames, App Store -> Pear Store: apps-loop.sh lists them) does not come back as a skeleton without a program
+			[ -f /usr/share/pearos/apps-replaced.txt ] && grep -q -x -F "${b##*/}" /usr/share/pearos/apps-replaced.txt && continue
+			# -n: what the image has stays (cp exits 1 when it left a file alone)
+			if [ -d "$b" ]; then mkdir -p "/tmp/big/apps/${b##*/}" && cp -Rsn "$b/." "/tmp/big/apps/${b##*/}/" 2>/dev/null; else [ -e "/tmp/big/apps/${b##*/}" ] || ln -s "$b" /tmp/big/apps/; fi
+			true
+		done && fix_app_icons && mount -t nullfs -o ro /tmp/big/apps /System/Applications \
+			|| mount -t nullfs -o ro /System/Volumes/System/Applications /System/Applications
+	fi
+	mdlog applications
+	sysctl kern.darwinator.dyld=1 kern.darwinator.two_volumes=2 >/dev/null
+	binmiscctl disable macho64 >/dev/null 2>&1; binmiscctl disable machofat >/dev/null 2>&1
+	# pearOS' own dyld (/usr/libexec/pearos/dyld, built from Apple's open source) takes the place of the Mac's when it runs the check with this machine's shared
+	# cache; if the check fails, or wsbsd_pear_dyld_enable="NO", the Mac's stays.  (/usr/lib is the copy in memory: nothing on a disk changes.)
+	USEDYLD="the Mac's"
+	if checkyesno wsbsd_pear_dyld_enable && [ -x /usr/libexec/pearos/dyld ] && [ -x /usr/libexec/pearos/dyldcheck ]; then
+		if install -m 755 /usr/libexec/pearos/dyld /usr/lib/dyld && { timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/dyldcheck.log 2>&1 || { e=$?; echo "dyldcheck: exit $e (124: not finished in 20 s)" >>/var/log/dyldcheck.log; false; }; }; then
+			USEDYLD="pearOS'"
+		else
+			install -m 755 /System/Volumes/dyld /usr/lib/dyld
+			echo "wsbsd_macdeps: pearOS' dyld failed the check (/var/log/dyldcheck.log): using the Mac's"
+		fi
+	fi
+	# DYLD_LIBRARY_PATH of every program of the desktop, in one file for rc.d/wsbsd_launchd, rc.d/macdesktop (the session's launchd: Finder, SystemUIServer and what they start)
+	# and rc.d/wsbsd_macstack (the Mach launchd).  wsbsd_cachelibs="own": pearOS' builds of the open-source libraries in place of the dyld cache's (image built with
+	# CACHE_LIBS=own).  wsbsd_runtime="own": libobjc, libdispatch and libc++ of pearOS, when a program can start with them.
+	# wsbsd_libxpc="own": libxpc of pearOS, the same way (dyld lets a file replace the cache's libxpc only with bit 0x200 of kern.darwinator.amfi_dyld_flags: default 0x3df).
+	mdlog dyld
+	CL=""; L=/usr/local/lib/pear-cache-libs/usr/lib
+	if [ "$wsbsd_cachelibs" = own ] && [ -d $L ]; then
+		if DYLD_LIBRARY_PATH=$L timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/cachelibscheck.log 2>&1; then CL=$L
+		else echo "wsbsd_macdeps: the check with pearOS' open-source libraries failed (/var/log/cachelibscheck.log): using the cache's"; fi
+	fi
+	mdlog check-cachelibs
+	RT=/usr/local/lib/pear-runtime
+	if [ "$wsbsd_runtime" = own ] && [ -f $RT/libobjc.A.dylib ]; then
+		if DYLD_LIBRARY_PATH=$RT timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/runtimecheck.log 2>&1; then CL=$RT${CL:+:$CL}
+		else echo "wsbsd_macdeps: the check with pearOS' runtime libraries failed (/var/log/runtimecheck.log): using the cache's"; fi
+	fi
+	mdlog check-runtime
+	XP=/usr/local/lib/pear-xpc
+	if [ "$wsbsd_libxpc" = own ] && [ -f $XP/libxpc.dylib ]; then
+		if DYLD_LIBRARY_PATH=$XP${CL:+:$CL} timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/xpccheck.log 2>&1; then CL=$XP${CL:+:$CL}
+		else echo "wsbsd_macdeps: the check with pearOS' libxpc failed (/var/log/xpccheck.log): using the cache's"; fi
+	fi
+	echo "$CL" > /tmp/big/dyld-library-path
+	mdlog done
+	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
+}
+: ${wsbsd_macdeps_enable:=YES}
+: ${wsbsd_pear_dyld_enable:=YES}
+: ${wsbsd_coreservicesd_enable:=AUTO}
+: ${wsbsd_featureflags:=AUTO}
+: ${wsbsd_fonts:=mac}
+: ${wsbsd_runtime:=own}
+: ${wsbsd_libxpc:=own}
+: ${wsbsd_cachelibs:=own}
+boot_run "$@"

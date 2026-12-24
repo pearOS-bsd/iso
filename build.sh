@@ -429,7 +429,7 @@ else echo "NOTE: trustd, secd and securityd not built (need the Security reposit
 # com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 	if (cd "$D_DIR/darwin/launchd" && make clean >/dev/null 2>&1; make >"$WORK/launchd.log" 2>&1); then
-		install -m 755 "$D_DIR/darwin/launchd/launchd" "$ROOT/sbin/launchd"; install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/local/libexec/mkfolders.sh"
+		install -d "$ROOT/usr/libexec/pearos" && install -m 755 "$D_DIR/darwin/launchd/launchd" "$ROOT/usr/libexec/pearos/launchd-mach"; install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/local/libexec/mkfolders.sh"
 		echo "launchd built"
 		if (cd "$D_DIR/darwin/notifyd" && make clean >/dev/null 2>&1; make >"$WORK/notifyd.log" 2>&1); then
 			install -d "$ROOT/usr/sbin"; install -m 755 "$D_DIR/darwin/notifyd/notifyd" "$ROOT/usr/sbin/notifyd"; echo "notifyd built"
@@ -643,8 +643,12 @@ for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_sound"
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_ssh" "$ROOT/$d/rc.d/wsbsd_ssh"; done
 # the rescue watchdog (docs/development/RESCUE.md): base system only, needs no cache disk; the same file is the command pearos-rescue (trigger | status | logs)
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_rescue" "$ROOT/$d/rc.d/wsbsd_rescue"; done
-install -d "$ROOT/usr/sbin" && install -m 755 "$HERE/overlay/etc-rc.d-wsbsd_rescue" "$ROOT/usr/sbin/pearos-rescue"
+install -d "$ROOT/usr/sbin"
 for d in etc private/etc; do install -m 755 "$HERE/overlay/etc-rc.d-airportd" "$ROOT/$d/rc.d/airportd"; install -m 755 "$HERE/overlay/etc-rc.d-usernoted" "$ROOT/$d/rc.d/usernoted"; done
+# launchd as process 1 (docs development/LAUNCHD-PID1.md): the native /sbin/launchd (d/darwin/launchd/pid1), its boot tasks and daemons, and the scripts that the
+# rc.d files above call too.  The loader picks it with init_path (overlay/boot/loader.conf).
+[ -d "$D_DIR/darwin/launchd/pid1" ] && make -C "$D_DIR/darwin/launchd/pid1" clean launchd >"$WORK/pid1.log" 2>&1 || { echo "launchd (process 1) did not build"; tail -20 "$WORK/pid1.log"; exit 1; }
+sh "$HERE/launchd/install.sh" "$ROOT" "$D_DIR/darwin/launchd/pid1/launchd" || { echo "launchd files not installed"; exit 1; }
 # no text login on the screen: the window server owns it (the serial console keeps its login)
 for d in etc private/etc; do sed -i '' -E 's/^(ttyv[0-9a-f]+[[:space:]].*[[:space:]])(onifexists|on)([[:space:]]|$)/\1off\3/' "$ROOT/$d/ttys"; done
 # the shell of root and of the Terminal: zsh, the default shell of macOS (/bin/zsh), with /etc/zprofile and /etc/zshrc taken from the author's Mac configuration, minus what is Mac-only

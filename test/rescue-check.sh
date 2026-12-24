@@ -1,9 +1,9 @@
 #!/bin/sh
-# Static check of the rescue watchdog (overlay/etc-rc.d-wsbsd_rescue), runs in CI on any machine with /bin/sh:
+# Static check of the rescue watchdog (launchd/libexec/wsbsd_rescue), runs in CI on any machine with /bin/sh:
 # parses, is installed by build.sh (as the rc script and as /usr/sbin/pearos-rescue), carries the documented tunables, never depends on the cache disk,
 # and the part that decides what counts as a death line really matches the lines the kernel and darwinator print.
 set -u
-H="$(cd "$(dirname "$0")/.." && pwd)"; F="$H/overlay/etc-rc.d-wsbsd_rescue"; fail=0
+H="$(cd "$(dirname "$0")/.." && pwd)"; F="$H/launchd/libexec/wsbsd_rescue"; fail=0
 ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
 sh -n "$F" && ok "parses" || bad "parses"
 if command -v shellcheck >/dev/null 2>&1; then shellcheck -s sh -S error "$F" && ok "shellcheck (errors)" || bad "shellcheck"; fi

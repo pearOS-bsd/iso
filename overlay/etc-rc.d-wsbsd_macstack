@@ -2,78 +2,12 @@
 # PROVIDE: wsbsd_macstack
 # REQUIRE: macdesktop wsbsd_launchd wsbsd_macdeps
 # KEYWORD: nojail shutdown
-# The Mach side of the desktop for the programs of the Mac, and our Control Center on it (github.com/pearOS-bsd/apps, controlcenter-cocoa).  Only when the Mac's frameworks are there (kern.darwinator.dyld=1: the owner's
-# dyld cache mounted) and the image carries the daemons (built by iso/build.sh into /usr/libexec/pearos): launchd is started again with the stand-ins that SkyLight's clients talk to (notifyd; wsbridge = the front of the
-# window server; carender-stub = the render server; lsd and a power service; cfprefsd = ours, two of the jobs) and, when the session of an account is on the screen, the panel of Control Center.  Without the cache there is
-# no Control Center (the GNUstep one of the top bar was removed).
+# The rc(8) name of /usr/libexec/pearos/boot/wsbsd_macstack, for a boot with FreeBSD's init (docs development/LAUNCHD-PID1.md).
 . /etc/rc.subr
 name="wsbsd_macstack"
 rcvar="wsbsd_macstack_enable"
-start_cmd="wsbsd_macstack_start"
-stop_cmd="wsbsd_macstack_stop"
-LIBX=/usr/libexec/pearos
-wsbsd_macstack_start()
-{
-	[ -x $LIBX/wsbridge ] && [ -x $LIBX/carender-stub ] && [ -x /sbin/launchd ] || return 0
-	[ -x $LIBX/ControlCenter.app/Contents/MacOS/ControlCenter ] || return 0
-	kldstat -q -m darwinator || return 0
-	# the hardware in the I/O Kit registry, before anything asks for it
-	if [ -x $LIBX/ioregd ] && ! pgrep -qF /var/run/ioregd.pid 2>/dev/null; then $LIBX/ioregd -1 >/dev/null 2>&1; /usr/sbin/daemon -r -R 5 -P /var/run/ioregd.pid -o /var/log/ioregd.log $LIBX/ioregd; fi
-	[ -e /usr/lib/dyld ] && [ "$(sysctl -n kern.darwinator.dyld 2>/dev/null)" = 1 ] || return 0
-	[ -e /System/Library/dyld ] || [ -e /System/Library/Frameworks ] || return 0
-	( # in the background: the session has to be on the screen first, and the stack needs seconds to be ready (a panel started earlier waits for a reply that never comes)
-	  WS_SOCKET=/var/run/WindowServer.sock; export WS_SOCKET
-	  i=0; while [ $i -lt 90 ] && [ ! -S $WS_SOCKET ]; do sleep 1; i=$((i+1)); done
-	  [ -f /var/run/launchd.pid ] && kill "$(cat /var/run/launchd.pid)" 2>/dev/null; pkill -x launchd 2>/dev/null; sleep 1
-	  [ -x /usr/libexec/pearos/mkfolders.sh ] && /usr/libexec/pearos/mkfolders.sh 2>/dev/null
-	  # the data volume where a Mac has it: the root mounted again at /System/Volumes/Data (darwinator gives its files the Mac's data-volume device, 0x1000009; coreservicesd's FileIDTree and lsregister need it)
-	  mkdir -p /System/Volumes/Data 2>/dev/null; [ -d /System/Volumes/Data ] && ! mount -p | awk '$2 == "/System/Volumes/Data"' | grep -q . && mount -t nullfs / /System/Volumes/Data 2>/dev/null
-	  # the account on the screen first (macdesktop's supervisor writes its name): the per-user jobs (lsd, iconservicesagent) run as that user, loaded at login like the Mac's LaunchAgents
-	  U=""; while true; do U=$(cat /var/run/wsbsd.user 2>/dev/null); [ -n "$U" ] && break; sleep 2; done
-	  # configd: Apple's (SystemConfiguration/configd), with IPConfiguration.  It takes over the addresses and the default route from FreeBSD's dhclient, which was only tried on
-	  # wired interfaces: AUTO leaves a machine with Wi-Fi (wpa_supplicant) on the stand-in.  powerd must be there (configd asks com.apple.PowerManagement.control and waits)
-	  CFGD=NO
-	  case "${wsbsd_configd_enable:-AUTO}" in [Yy][Ee][Ss]) CFGD=YES ;; [Aa][Uu][Tt][Oo]) [ -z "$(sysctl -n net.wlan.devices 2>/dev/null)" ] && CFGD=YES ;; esac
-	  [ -x /usr/libexec/configd ] && [ -x $LIBX/powerd ] && [ -f $LIBX/jobs/com.apple.powerd.plist ] && [ -f $LIBX/jobs/com.apple.configd.plist ] || CFGD=NO
-	  if [ $CFGD = YES ]; then
-	    # its plug-ins where configd looks for them (on a tmpfs: what the Mac's cache has there stays untouched), the template of a new network service beside the framework
-	    D=/System/Library/SystemConfiguration; C=$LIBX/configd-data
-	    mkdir -p $D && { mount -p | awk -v d=$D '$2 == d' | grep -q . || mount -t tmpfs tmpfs $D; } && cp -R $C/SystemConfiguration/. $D/ || CFGD=NO
-	    R=/System/Library/Frameworks/SystemConfiguration.framework/Resources
-	    [ -f $R/NetworkConfiguration.plist ] || cp $C/NetworkConfiguration.plist $R/ || CFGD=NO
-	    # its preferences (/Library of the live system is read-only; an installed one keeps them)
-	    [ -w /Library/Preferences/SystemConfiguration ] || mount -t tmpfs tmpfs /Library/Preferences/SystemConfiguration || CFGD=NO
-	  fi
-	  echo "configd: $CFGD (wsbsd_configd_enable=${wsbsd_configd_enable:-AUTO})"
-	  # cfprefsd is ours (d/darwin/cfprefsd): the jobs com.apple.cfprefsd.xpc.agent and .daemon among $LIBX/jobs below; the Mac's is not used
-	  PBNAME=com.apple.pasteboard.1; [ -x /tmp/big/pboard ] && [ -f $LIBX/jobs/com.apple.pboard.plist ] && PBNAME=""; set -- /usr/sbin/notifyd $LIBX/wsbridge; DANAME="com.apple.DiskArbitration.diskarbitrationd "; { checkyesno wsbsd_pear_diskarbitrationd_enable && [ -x $LIBX/diskarbitrationd ]; } && DANAME=""; set -- "$@" $LIBX/lsd-stub $LIBX/carender-stub; [ -x $LIBX/hid-stub ] && set -- "$@" $LIBX/hid-stub; { [ -x $LIBX/powerd ] && [ -f $LIBX/jobs/com.apple.powerd.plist ]; } || set -- "$@" "$LIBX/svc-stub com.apple.PowerManagement.control"; [ $CFGD = YES ] || set -- "$@" "$LIBX/svc-stub com.apple.SystemConfiguration.configd"; set -- "$@" "$LIBX/lsd-stub ${DANAME}com.apple.containermanagerd ${PBNAME}"; MACOK=no; { [ -x /System/Library/CoreServices/coreservicesd ] && [ -f $LIBX/jobs/com.apple.coreservicesd.plist ]; } && MACOK=yes; OWNOK=no; { [ -x $LIBX/coreservicesd ] && [ -f $LIBX/coreservicesd.plist ]; } && OWNOK=yes; case "${wsbsd_coreservicesd_enable:-AUTO}" in own|OWN) CSD=own;; mac|MAC) CSD=mac;; [Nn][Oo]) CSD=stub;; *) if [ $OWNOK = yes ]; then CSD=own; elif [ $MACOK = yes ]; then CSD=mac; else CSD=stub; fi;; esac; { [ $CSD = own ] && [ $OWNOK = no ]; } && CSD=stub; { [ $CSD = mac ] && [ $MACOK = no ]; } && CSD=stub; [ $CSD = stub ] && set -- "$@" "$LIBX/svc-stub com.apple.CoreServices.coreservicesd"; JD=/var/run/pearos-jobs; mkdir -p $JD; for j in $LIBX/jobs/*.plist; do case $j in */com.apple.configd.plist) [ $CFGD = YES ] || continue ;; */com.apple.diskarbitrationd.plist) [ -z "$DANAME" ] || continue ;; */com.apple.pboard.plist) [ -n "$PBNAME" ] && continue ;; */com.apple.coreservicesd.plist) [ $CSD = mac ] || continue ;; esac; [ -f "$j" ] && sed "s/@USER@/$U/g" "$j" > $JD/${j##*/} && set -- "$@" $JD/${j##*/}; done ; [ $CSD = own ] && cp $LIBX/coreservicesd.plist $JD/com.apple.coreservicesd.own.plist && set -- "$@" $JD/com.apple.coreservicesd.own.plist; echo "coreservicesd: $CSD (wsbsd_coreservicesd_enable=${wsbsd_coreservicesd_enable:-AUTO}, the Mac's: $MACOK, ours: $OWNOK)" >> /var/log/launchd-stack.log;      # the launchd jobs of our services (lsd, IconServices: the property lists of their repositories, @USER@ = the console user): the launchd of d starts them at load or on demand      # each program with its arguments is one word (launchd splits them)
-	  # libobjc, libdispatch, libc++ and the cache libraries of pearOS (rc.d/wsbsd_macdeps wrote the list)
-	  CL=$(cat /tmp/big/dyld-library-path 2>/dev/null)
-	  ( cd /tmp; [ -n "$CL" ] && export DYLD_LIBRARY_PATH=$CL; exec /sbin/launchd "$@" ) >/var/log/launchd-stack.log 2>&1 &
-	  echo $! > /var/run/wsbsd_macstack.pid
-	  sleep 30
-	  # the account on the screen (macdesktop's supervisor writes its name)
-	  i=0; U=""; while true; do U=$(cat /var/run/wsbsd.user 2>/dev/null); [ -n "$U" ] && break; sleep 2; done      # as long as it takes: the account may log in minutes after the boot
-	  [ -n "$U" ] || exit 0
-	  H=/Users/$U
-	  CCRUN=/usr/lib/dyld; [ "$(head -c4 $CCRUN 2>/dev/null | tail -c3)" = ELF ] || CCRUN=""      # the Mac's own dyld is not started like a program: the kernel runs a Mach-O file through it
-	  # DiskArbitration: Apple's diskarbitrationd built by pearOS (d/darwin/diskarbitrationd, a job of $LIBX/jobs) when the image has it, else the name is taken by lsd-stub
-	  # hid-stub (IOKit/hid-stub) answers com.apple.iohideventsystem: unanswered, every titled AppKit window waits for ever in +[NSEvent doubleClickInterval]
-	  # coreservicesd, configd, containermanagerd: stand-ins without which the Mac's AppKit does not finish NSApplication init (found with ControlCenter, 2026-11-28)
-	  # pasteboard.1 (lsd-stub answers the pasteboard's create like the Mac's pboard): without a pasteboard server HIToolbox rebuilds its input source cache through CFPasteboardCreate on every
-	  # key event, the main thread never gets back to the events and nothing can be typed in a Mac program (Spotlight, 2026-11-30)
-	  # the menu-bar items (Wi-Fi, Control Center, clock) are drawn by ControlCenter, as on the Mac; SystemUIServer (apps/topbar) steps aside while it runs
-	  # CC_NO_SYSTEM_SERVICES: the daemons behind CoreWLAN, IOBluetooth, MediaRemote ... do not exist yet (a call into them never returns while holding dyld's lock); CC_LISTEN_ONLY: pearOS' event taps are listen-only
-	  # ControlCenter is the launchd job com.apple.controlcenter ($LIBX/jobs, apps/controlcenter-cocoa/launchd): started directly only by an image without that job
-	  [ -f $LIBX/jobs/com.apple.controlcenter.plist ] || daemon -u $U -f -o /var/log/ControlCenter.log env HOME=$H USER=$U LOGNAME=$U WS_SOCKET=$WS_SOCKET CC_NO_SYSTEM_SERVICES=1 CC_LISTEN_ONLY=1 ${CL:+DYLD_LIBRARY_PATH=$CL} $CCRUN $LIBX/ControlCenter.app/Contents/MacOS/ControlCenter
-	) &
-}
-wsbsd_macstack_stop()
-{
-	pkill -x ControlCenter 2>/dev/null
-	[ -f /var/run/wsbsd_macstack.pid ] && kill "$(cat /var/run/wsbsd_macstack.pid)" 2>/dev/null; rm -f /var/run/wsbsd_macstack.pid
-}
 load_rc_config $name
 : ${wsbsd_macstack_enable:=YES}
-: ${wsbsd_pear_diskarbitrationd_enable:=YES}
+start_cmd="/usr/libexec/pearos/boot/wsbsd_macstack onestart"
+stop_cmd="/usr/libexec/pearos/boot/wsbsd_macstack onestop"
 run_rc_command "$1"

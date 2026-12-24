@@ -1,7 +1,7 @@
 #!/bin/sh
 # plist_key of rc.d/wsbsd_macdeps: the string value of a key, on the same line or the next; nothing for another type; fast on a large plist
 H="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-eval "$(sed -n '/^plist_key()$/,/^}$/p' "$H/overlay/etc-rc.d-wsbsd_macdeps")"
+eval "$(sed -n '/^plist_key()$/,/^}$/p' "$H/launchd/libexec/wsbsd_macdeps")"
 {
 	printf '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n'
 	i=0; while [ $i -lt 3000 ]; do printf '\t<key>Other%s</key>\n\t<string>value %s</string>\n' $i $i; i=$((i+1)); done

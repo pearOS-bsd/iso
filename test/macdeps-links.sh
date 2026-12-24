@@ -1,7 +1,7 @@
 #!/bin/sh
 # link_files of rc.d/wsbsd_macdeps: files at the top of a folder and below it both become links to files (not a folder with the link inside)
 H="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-eval "$(sed -n '/^link_files()$/,/^}$/p' "$H/overlay/etc-rc.d-wsbsd_macdeps")"
+eval "$(sed -n '/^link_files()$/,/^}$/p' "$H/launchd/libexec/wsbsd_macdeps")"
 mkdir -p "$T/src/a.component/Contents" "$T/dst"
 echo top > "$T/src/Glass.aiff"; echo deep > "$T/src/a.component/Contents/Info.plist"; echo space > "$T/src/a.component/Contents/two words"
 link_files "$T/src" "$T/dst"; link_files "$T/src" "$T/dst"	# twice: the second time changes nothing

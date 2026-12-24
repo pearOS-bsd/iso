@@ -2,7 +2,7 @@
 # rc.d/wsbsd_overlay: on a read-only root the directories securityd and trustd write are put in memory, with their files and modes; a writable root is left alone.
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-F="$HERE/overlay/etc-rc.d-wsbsd_overlay"
+F="$HERE/launchd/libexec/wsbsd_overlay"
 sed -n '/^memdir()/,/^}/p' "$F" | sed "s|/var/run/memdir.tar|$T/memdir.tar|g" > "$T/fn.sh"
 . "$T/fn.sh"
 mkdir -p "$T/db/keys"; chmod 700 "$T/db/keys"; echo k > "$T/db/keys/a"

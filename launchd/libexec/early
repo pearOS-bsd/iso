@@ -1,0 +1,108 @@
+#!/bin/sh
+# The early boot tasks of launchd as process 1 (/System/Library/xpc/launchd.plist): what FreeBSD's rc.d scripts did before the services.
+# usage: early sysctl | hostid | fsck | mount-phase-1 | mount-phase-2 | enable-swap | private-volumes | kernel-modules | devfs-rules | prng | ldconfig | utx-boot | utx-shutdown
+. /usr/libexec/pearos/boot/common.sh
+
+# the options of / in /etc/fstab
+root_options() { awk '$1 !~ /^#/ && $2 == "/" { print $4; exit }' /etc/fstab 2>/dev/null; }
+
+case "$1" in
+sysctl)
+	for f in /etc/sysctl.conf /etc/sysctl.conf.local; do
+		[ -r $f ] || continue
+		sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' $f | while read -r v; do sysctl "$v" >/dev/null || echo "sysctl: $v failed"; done
+	done
+	adjkerntz -i 2>/dev/null
+	;;
+hostid)
+	id=$(sysctl -n kern.hostuuid 2>/dev/null)
+	case "$id" in ""|00000000-0000-0000-0000-000000000000)
+		id=$(kenv -q smbios.system.uuid)
+		case "$id" in ????????-????-????-????-????????????) ;; *) id=$(uuidgen) ;; esac
+		;;
+	esac
+	sysctl kern.hostuuid="$id" kern.hostid="$(printf '%d' 0x$(echo -n "$id" | md5 | cut -c 1-8))" >/dev/null
+	;;
+fsck)
+	# only a root that the fstab wants writable is checked and written; the live medium is read-only
+	case ",$(root_options)," in *,rw,*) fsck -p || exit $? ;; esac
+	;;
+mount-phase-1)
+	case ",$(root_options)," in *,rw,*) mount -uw / || exit 1 ;; esac
+	;;
+mount-phase-2)
+	mount -a -t nonfs,nullfs,nfs || exit 1
+	kldstat -q -m zfs && zfs mount -a
+	true
+	;;
+enable-swap)
+	swapon -aq 2>/dev/null
+	true
+	;;
+private-volumes)
+	mkdir -p /var/run 2>/dev/null
+	if [ -L /var ]; then
+		/usr/libexec/pearos/boot/pearos_private
+	elif mount -p | awk '$2 == "/" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }'; then
+		# an image with a real /var on a read-only root: a memory file system with what the image has in it
+		mount -t nullfs -o ro /var /mnt && mount -t tmpfs -o size=${varsize:-512m} tmpfs /var && tar -C /mnt -cf - . | tar -C /var -xpf -
+		umount /mnt
+	fi
+	if mount -p | awk '$2 == "/" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }'; then
+		mount -t tmpfs -o mode=1777 tmpfs /tmp || exit 1
+	else
+		find -x /tmp/. -mindepth 1 -delete 2>/dev/null
+	fi
+	mkdir -p /var/run /var/log /var/db /var/tmp /var/empty /var/spool/lock
+	# nothing of the last boot
+	find /var/run /var/spool/lock -type f -delete 2>/dev/null
+	find /var/run -type s -delete 2>/dev/null
+	find /var/run -name '*.pid' -delete 2>/dev/null
+	: > /var/run/utx.active 2>/dev/null
+	chmod 1777 /tmp /var/tmp
+	dmesg > /var/run/dmesg.boot
+	;;
+kernel-modules)
+	for m in $kld_list; do kldload -n $m >/dev/null 2>&1 || echo "kernel-modules: $m did not load"; done
+	# the drivers of the PCI and USB devices that have none yet
+	devmatch 2>/dev/null | while read -r m; do
+		case " $devmatch_blocklist " in *" $m "*) continue ;; esac
+		kldload -n $m >/dev/null 2>&1
+	done
+	true
+	;;
+devfs-rules)
+	[ -r /etc/devfs.conf ] || exit 0
+	cd /dev && sed -e 's/#.*//' /etc/devfs.conf | while read -r action dev arg; do
+		[ -n "$arg" ] || continue
+		case $action in
+		link) [ -e "$arg" ] || ln -s "$dev" "$arg" ;;
+		own) [ -c "$dev" ] && chown "$arg" "$dev" ;;
+		perm) [ -c "$dev" ] && chmod "$arg" "$dev" ;;
+		esac
+	done
+	true
+	;;
+prng)
+	for f in /entropy /var/db/entropy/*; do [ -r "$f" ] && [ -f "$f" ] && cat "$f" > /dev/random 2>/dev/null; done
+	true
+	;;
+ldconfig)
+	paths="${ldconfig_paths:-/lib /usr/lib /usr/lib/compat /usr/local/lib}"
+	for f in /usr/local/libdata/ldconfig/*; do [ -r "$f" ] && paths="$paths $(cat "$f")"; done
+	ok=""
+	for d in $paths; do [ -d "$d" ] && ok="$ok $d"; done
+	ldconfig -elf $ok
+	;;
+utx-boot)
+	utx boot
+	;;
+utx-shutdown)
+	utx shutdown 2>/dev/null
+	true
+	;;
+*)
+	echo "early: unknown task $1" >&2
+	exit 64
+	;;
+esac

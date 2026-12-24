@@ -3,24 +3,12 @@
 # REQUIRE: mountcritlocal
 # BEFORE: var
 # KEYWORD: nojail
-# /var is a link to /private/var, as on a Mac.  On a read-only root /private/var is put in memory with what the image has in it (the trust and keychain
-# databases, the accounts' directories): a plain memory file system (rc.conf varmfs) would hide that.  A writable (installed) root keeps /var on disk.
+# The rc(8) name of /usr/libexec/pearos/boot/pearos_private, for a boot with FreeBSD's init (docs development/LAUNCHD-PID1.md).
 . /etc/rc.subr
 name="pearos_private"
 rcvar="pearos_private_enable"
-start_cmd="pearos_private_start"
-stop_cmd=":"
-pearos_private_start()
-{
-	mount | grep " on / " | grep -q read-only || return 0
-	mount | grep -q " on /private/var " && return 0
-	# /mnt keeps showing the directory of the medium once the memory file system covers it
-	mount -t nullfs -o ro /private/var /mnt || return 1
-	if mount -t tmpfs -o size=${varsize:-512m} tmpfs /private/var; then
-		tar -C /mnt -cf - . | tar -C /private/var -xpf -
-	fi
-	umount /mnt
-}
 load_rc_config $name
 : ${pearos_private_enable:=YES}
+start_cmd="/usr/libexec/pearos/boot/pearos_private onestart"
+stop_cmd=":"
 run_rc_command "$1"
