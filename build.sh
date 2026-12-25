@@ -365,6 +365,19 @@ fi
 # CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the
 # Mac programs load Apple's from the shared cache): installed under /usr/local/lib/pearos-cf with its check, run by hand:  /usr/local/lib/pearos-cf/cfcheck /usr/local/lib/pearos-cf/CoreFoundation
 CF_DIR=$(pear_repo CoreFoundation "$COREFOUNDATION_DIR") || CF_DIR=""
+# the system root also gets ICU (thirdparty, release icu-78.1) and our CoreFoundation on the Mac's path, naming the libraries it calls (bsdtar, cpio and mtree load it)
+S="$ROOT/usr/share/pearos/system-root"
+if [ -s "$S/usr/lib/libSystem.B.dylib" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
+	icu="${ICU_TARBALL:-$WORK/libicucore-pearos-x86_64.tar.gz}"
+	[ -f "$icu" ] || curl -fsSL --retry 3 -o "$icu" https://github.com/pearOS-bsd/thirdparty/releases/download/icu-78.1/libicucore-pearos-x86_64.tar.gz || { echo "libicucore download failed"; exit 1; }
+	tar -C "$S" --no-same-owner -xzf "$icu" ./usr/lib ./usr/share ./System
+	FW="$S/System/Library/Frameworks/CoreFoundation.framework"
+	if CC=/usr/local/llvm21/bin/clang python3 "$CF_DIR/tools/build.py" "$WORK/cf-root" --apple-branches --work "$WORK/oss" --install-name /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation \
+		--syslibroot "$S" --needed "$S/usr/lib/libSystem.B.dylib" --needed "$S/usr/lib/libobjc.A.dylib" --needed "$S/usr/lib/libicucore.A.dylib" >"$WORK/cf-root.log" 2>&1; then
+		install -d "$FW/Versions/A"; install -m 755 "$WORK/cf-root/CoreFoundation" "$FW/Versions/A/CoreFoundation"
+		ln -sfn A "$FW/Versions/Current"; ln -sfn Versions/Current/CoreFoundation "$FW/CoreFoundation"; echo "system root: CoreFoundation built"
+	else echo "NOTE: CoreFoundation for the system root did not build (see $WORK/cf-root.log)"; tail -5 "$WORK/cf-root.log"; fi
+fi
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
 	if CC=/usr/local/llvm21/bin/clang python3 "$CF_DIR/tools/build.py" "$WORK/cf-out" --apple-branches --work "$WORK/oss" --install-name /usr/local/lib/pearos-cf/CoreFoundation >"$WORK/cf.log" 2>&1 && sh "$CF_DIR/tools/cfcheck/build.sh" "$WORK/cf-out" >>"$WORK/cf.log" 2>&1; then
 		install -d "$ROOT/usr/local/lib/pearos-cf"; install -m 755 "$WORK/cf-out/CoreFoundation" "$WORK/cf-out/cfcheck" "$ROOT/usr/local/lib/pearos-cf/"; echo "CoreFoundation built"
@@ -451,13 +464,13 @@ else echo "NOTE: launchd not built (no ld64.lld or no darwin/launchd in the d re
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
 	if SDK="$WORK/oss/sdk/usr/include" sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then	# SDK: the header tree of dyld's build (mdnsresponder)
 		install -d "$ROOT/usr/libexec/pearos"
-		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd secinitd/out/secinitd containermanagerd/out/containermanagerd; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
+		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd secinitd/out/secinitd containermanagerd/out/containermanagerd sysmond/out/sysmond; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
 		# OpenDirectory.framework reads the arguments of every call from this file and sends nothing without it; ours has the calls opendirectoryd serves, the Mac's own file is kept when there
 		OS="$ROOT/System/Library/OpenDirectory/request-schema.plist"
 		[ -f "$OS" ] || { [ -f "$D_DIR/darwin/opendirectoryd/request-schema.plist" ] && install -d "${OS%/*}" && install -m 644 "$D_DIR/darwin/opendirectoryd/request-schema.plist" "$OS"; } || echo "NOTE: no OpenDirectory request schema"
 		install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR/darwin/pboard/launchd/com.apple.pboard.plist" "$ROOT/usr/libexec/pearos/jobs/"	# the job of the Mac's own pboard (the pasteboard server from the cache disk, see wsbsd_macstack): not used when the disk has no pboard
 		[ -x "$ROOT/usr/libexec/pearos/tccd" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/tccd/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"	# tccd (com.apple.tccd.system, com.apple.tccd): jobs of the Mach launchd, started on demand
-		for n in opendirectoryd distnoted cfprefsd runningboardd secinitd containermanagerd; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
+		for n in opendirectoryd distnoted cfprefsd runningboardd secinitd containermanagerd sysmond; do [ -x "$ROOT/usr/libexec/pearos/$n" ] && install -d "$ROOT/usr/libexec/pearos/jobs" && install -m 644 "$D_DIR"/darwin/$n/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/"; done	# opendirectoryd (libinfo, membership), distnoted (@Uv3 agent, @1v3/@0v3 daemon), cfprefsd (com.apple.cfprefsd.agent as the user, .daemon as root): jobs of the Mach launchd, started on demand
 		# mDNSResponder (d/darwin/mdnsresponder: Apple's source as a Mach-O program) at the Mac's path, its job of the Mach launchd; boot/wsbsd_mdns leaves FreeBSD's package off then
 		[ -x "$WORK/darwin-out/mdnsresponder/out/mdnsresponder" ] && install -d "$ROOT/usr/sbin" "$ROOT/usr/libexec/pearos/jobs" && install -m 755 "$WORK/darwin-out/mdnsresponder/out/mdnsresponder" "$ROOT/usr/sbin/mDNSResponder" && install -m 644 "$D_DIR"/darwin/mdnsresponder/launchd/*.plist "$ROOT/usr/libexec/pearos/jobs/" || echo "NOTE: mDNSResponder was not built: FreeBSD's package answers Mac programs"
 		# Spotlight (d darwin/fseventsd and darwin/mds): the jobs com.apple.fseventsd and com.apple.metadata.mds as the Mac's launchd plists have them, both root and started at load.  mds indexes the running
