@@ -8,7 +8,7 @@ for n in libswiftCore libswiftDarwin libswiftos libswiftRemoteMirror; do echo $n
 echo libswiftos.dylib > "$T/a/usr/share/pearos/swift-incomplete.txt"
 echo x > "$T/a/usr/local/share/licenses/swift-runtime/LICENSE"
 tar -C "$T/a" -czf "$T/s.tgz" usr
-SWIFT_TARBALL=$T/s.tgz sh "$H/tools/swift-runtime.sh" "$T/root" "$T/work" >/dev/null
+SWIFT= SWIFT_TARBALL=$T/s.tgz sh "$H/tools/swift-runtime.sh" "$T/root" "$T/work" amd64 >/dev/null
 [ -f "$T/root/usr/lib/swift/libswiftCore.dylib" ] && [ -f "$T/root/usr/lib/swift/libswiftDarwin.dylib" ] || { echo "FAIL: not installed"; exit 1; }
 [ ! -e "$T/root/usr/lib/swift/libswiftos.dylib" ] && [ -f "$T/root/usr/local/lib/pear-swift/libswiftos.dylib" ] || { echo "FAIL: an incomplete library is in /usr/lib/swift"; exit 1; }
 grep -q RemoteMirror "$T/root/usr/share/pearos/swift-installed.txt" && { echo "FAIL: RemoteMirror would be removed by the switch"; exit 1; }
@@ -20,5 +20,15 @@ swift_runtime_off "$T/root/usr/share/pearos/swift-installed.txt" "$T/root/usr/li
 grep -q '^wsbsd_swift="own"' "$H/launchd/pearos.conf"
 grep -qF ': ${wsbsd_swift:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF 'CL=$SW${CL:+:$CL}' "$H/launchd/libexec/wsbsd_macdeps"
-grep -qF 'tools/swift-runtime.sh' "$H/build.sh"
+grep -qF 'tools/swift-runtime.sh" "$ROOT" "$WORK" "$ARCH"' "$H/build.sh"
+
+# Only amd64 has a pearOS Swift runtime. Overrides must never install the x86_64 archive in arm64.
+SWIFT= SWIFT_TARBALL=$T/s.tgz sh "$H/tools/swift-runtime.sh" "$T/arm" "$T/work" aarch64
+SWIFT=mac SWIFT_TARBALL=$T/s.tgz sh "$H/tools/swift-runtime.sh" "$T/mac" "$T/work" amd64
+[ ! -e "$T/arm/usr/lib/swift" ] && [ ! -e "$T/mac/usr/lib/swift" ] || { echo "FAIL: skipped runtime was installed"; exit 1; }
+if SWIFT=own SWIFT_TARBALL=$T/s.tgz sh "$H/tools/swift-runtime.sh" "$T/arm" "$T/work" aarch64 2> "$T/err"; then
+	echo "FAIL: SWIFT=own was accepted for arm64"
+	exit 1
+fi
+grep -qF 'SWIFT=own requires an x86_64 image' "$T/err"
 echo ok
