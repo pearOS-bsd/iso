@@ -382,6 +382,9 @@ if [ -s "$S/usr/lib/libSystem.B.dylib" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/to
 		if [ -f "$SD/sectask-only/build.sh" ] && sh "$SD/sectask-only/build.sh" "$WORK/sectask" "$S" >"$WORK/sectask.log" 2>&1; then
 			install -d "$ST/Versions/A"; install -m 755 "$WORK/sectask/Security" "$ST/Versions/A/Security"; ln -sfn A "$ST/Versions/Current"; ln -sfn Versions/Current/Security "$ST/Security"
 		else echo "NOTE: SecTask for the system root did not build (see $WORK/sectask.log): bsdtar and cpio do not load there"; fi
+		# OpenDirectory.framework of our own (Security/opendirectory): pam_opendirectory (su) and pwpolicy load it in this root
+		if [ -f "$SD/opendirectory/build.sh" ] && sh "$SD/opendirectory/build.sh" "$S" >"$WORK/opendirectory.log" 2>&1; then echo "system root: OpenDirectory built"
+		else echo "NOTE: OpenDirectory for the system root did not build (see $WORK/opendirectory.log): su does not load there"; fi
 	else echo "NOTE: CoreFoundation for the system root did not build (see $WORK/cf-root.log)"; tail -5 "$WORK/cf-root.log"; fi
 fi
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
