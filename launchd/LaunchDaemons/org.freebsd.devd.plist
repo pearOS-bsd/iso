@@ -4,8 +4,11 @@
 <dict>
 	<key>Label</key><string>org.freebsd.devd</string>
 	<key>ProgramArguments</key>
-	<array><string>/sbin/devd</string><string>-f</string></array>
+	<array><string>/sbin/devd</string><string>-d</string><string>-q</string></array>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
+	<!-- -d stays in the foreground but prints every event: not kept -->
+	<key>StandardOutPath</key><string>/dev/null</string>
+	<key>StandardErrorPath</key><string>/dev/null</string>
 </dict>
 </plist>
