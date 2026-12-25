@@ -552,6 +552,12 @@ if [ -f "$CCSRC/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwina
 		rm -rf "$ROOT/usr/libexec/pearos/NotificationCenter.app"; cp -R "$WORK/nc-out/NotificationCenter.app" "$ROOT/usr/libexec/pearos/NotificationCenter.app"; install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$CCW/apps/notificationcenter-cocoa/launchd/com.apple.notificationcenterui.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "NotificationCenter built"
 	else echo "NOTE: NotificationCenter did not build (see $WORK/nc.log)"; tail -3 "$WORK/nc.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
+	# the session half of loginwindow (apps/loginwindow/session, docs/development/APPLE-MENU.md): the Apple menu's About, Force Quit, Sleep, Restart, Shut Down, Lock Screen and Log Out are Apple
+	# events to the system process; without this agent they go nowhere.  The job com.apple.loginwindow.session starts it for the console user
+	if [ -f "$CCW/apps/loginwindow/session/bsd.manifest" ] && BSD_ROOT="$CCW" SDK_WORK="$WORK/oss" sh "$CCW/apps/common/build-bsd-generic.sh" "$CCW/apps/loginwindow/session" "$WORK/lws-out" >"$WORK/lws.log" 2>&1 && [ -x "$WORK/lws-out/loginwindow-session.app/Contents/MacOS/loginwindow-session" ]; then
+		install -d "$ROOT/usr/libexec/pearos/jobs"; rm -rf "$ROOT/usr/libexec/pearos/loginwindow-session.app"; cp -R "$WORK/lws-out/loginwindow-session.app" "$ROOT/usr/libexec/pearos/loginwindow-session.app"; install -m 644 "$CCW/apps/loginwindow/session/launchd/com.apple.loginwindow.session.plist" "$ROOT/usr/libexec/pearos/jobs/"
+		echo "loginwindow session agent built"
+	else echo "NOTE: the loginwindow session agent did not build (see $WORK/lws.log): the Apple menu's session items do nothing"; tail -3 "$WORK/lws.log" 2>/dev/null; [ -n "$PEAR_ALLOW_PARTIAL" ] || exit 1; fi
 	# the applications of macOS that we write (docs/development/DEFAULT-APPS.md in the docs repository): the launchers (Apps, Mission Control, Siri, Time Machine, About This Mac, the Finder's place openers) at the
 	# Mac's paths under our names (the skeleton of an Apple name that ours replaces is removed), screencapture at /usr/sbin, and the SystemUIServer agent that starts it for the screenshot hot keys
 	if [ -f "$CCW/apps/launchers/build-bsd.sh" ] && SDK_WORK="$WORK/oss" sh "$CCW/apps/launchers/build-bsd.sh" "$WORK/ln-out" ours >"$WORK/ln.log" 2>&1; then
