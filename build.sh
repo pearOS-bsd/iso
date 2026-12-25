@@ -376,6 +376,12 @@ if [ -s "$S/usr/lib/libSystem.B.dylib" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/to
 		--syslibroot "$S" --needed "$S/usr/lib/libSystem.B.dylib" --needed "$S/usr/lib/libobjc.A.dylib" --needed "$S/usr/lib/libicucore.A.dylib" >"$WORK/cf-root.log" 2>&1; then
 		install -d "$FW/Versions/A"; install -m 755 "$WORK/cf-root/CoreFoundation" "$FW/Versions/A/CoreFoundation"
 		ln -sfn A "$FW/Versions/Current"; ln -sfn Versions/Current/CoreFoundation "$FW/CoreFoundation"; echo "system root: CoreFoundation built"
+		# the two SecTask calls libarchive asks of Security.framework (Security/sectask-only, until the whole framework loads in this root)
+		ST="$S/System/Library/Frameworks/Security.framework"
+		SD=$(pear_repo Security "$SECURITY_DIR") || SD=""
+		if [ -f "$SD/sectask-only/build.sh" ] && sh "$SD/sectask-only/build.sh" "$WORK/sectask" "$S" >"$WORK/sectask.log" 2>&1; then
+			install -d "$ST/Versions/A"; install -m 755 "$WORK/sectask/Security" "$ST/Versions/A/Security"; ln -sfn A "$ST/Versions/Current"; ln -sfn Versions/Current/Security "$ST/Security"
+		else echo "NOTE: SecTask for the system root did not build (see $WORK/sectask.log): bsdtar and cpio do not load there"; fi
 	else echo "NOTE: CoreFoundation for the system root did not build (see $WORK/cf-root.log)"; tail -5 "$WORK/cf-root.log"; fi
 fi
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
