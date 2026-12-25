@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Demo content of the images: the files a new account has (Desktop, Documents, Downloads, ...) with a few folders and files on the Desktop and one folder ("Sample Files") that holds a lot of mixed files and folders, so that the Finder, the desktop and the Dock stacks have something to show.
-Usage: mkdemo.py DIR   (DIR becomes the "User Template": the rc script copies it into the home of the session). Everything is generated here (no third-party files): text, csv, json, small PNGs, PDFs with one line of text, zip archives, scripts and source files."""
+Usage: mkdemo.py DIR   (DIR becomes the "User Template": the boot script copies it into the home of the session). Everything is generated here (no third-party files): text, csv, json, small PNGs, PDFs with one line of text, zip archives, scripts and source files."""
 import os, sys, zlib, struct, zipfile, random, time, json
 
 out = sys.argv[1]

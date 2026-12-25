@@ -10,7 +10,7 @@
 #   * the applications that build.sh builds in their own sections (the list below) are only looked up in the image.
 # Where it goes: the bundle stands at the Mac's path of the application (MACPATH of the manifest: /System/Applications, /System/Applications/Utilities, /System/Library/CoreServices, ...)
 # under our name; the skeleton of a Mac name that ours replaces is removed (as the launcher applications do).  An application with a launchd/*.plist (a helper, an agent) goes to
-# /usr/libexec/pearos/<Name>.app and its plists to /usr/libexec/pearos/jobs, where rc.d/wsbsd_macstack starts them for the console user, as for ControlCenter and SystemUIServer.
+# /usr/libexec/pearos/<Name>.app and its plists to /usr/libexec/pearos/jobs, where boot/wsbsd_macstack starts them for the console user, as for ControlCenter and SystemUIServer.
 # One application that does not build never stops the image: it is a line "failed" in ROOT/usr/share/pearos/apps-built.txt with the first error, and the loop goes on.  Exit status 0.
 TREE="${1:?tree with apps/}"; WORK="${2:?work directory}"; ROOT="${3:?image root}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

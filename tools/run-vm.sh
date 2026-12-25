@@ -2,7 +2,7 @@
 # Starts a pearOS VM with a window (QEMU/KVM on a Linux or macOS-with-HVF machine):  sh run-vm.sh PEAROS.iso [CACHE.img]
 #   PEAROS.iso   the image (a release of github.com/pearOS-bsd/iso, `xz -d` first)
 #   CACHE.img    the disk with the owner's Mac frameworks and dyld cache (made by macdeps from the owner's own Mac: Apple's files are never in the image);
-#                without it the VM boots the GNUstep desktop; with it the Mac programs run and the new Control Center starts (rc.d/wsbsd_macstack)
+#                without it the VM boots the GNUstep desktop; with it the Mac programs run and the new Control Center starts (boot/wsbsd_macstack)
 # The serial console is a socket: socat - UNIX-CONNECT:$WORK/serial.sock (the image has a login there: alex / pear).
 # Environment: SSH_KEY (a public key file: a small disk labelled EFISYS with ssh.enable is attached, so the image starts sshd for that key: ssh -p 2224 alex@localhost), SMBIOS (e.g. wsbsd-ci: the test mode: the account signs in by itself and ssh is up), RAM (MB, default 6144), CPUS (default 4), SSHPORT (default 2224: ssh -p 2224 alex@localhost, password pear), DISPLAY_OPT (default gtk), WORK (default ~/.pear/vm)
 set -e

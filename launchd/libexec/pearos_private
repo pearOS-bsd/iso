@@ -1,6 +1,6 @@
 #!/bin/sh
 # /var is a link to /private/var, as on a Mac.  On a read-only root /private/var is put in memory with what the image has in it (the trust and keychain
-# databases, the accounts' directories): a plain memory file system (rc.conf varmfs) would hide that.  A writable (installed) root keeps /var on disk.
+# databases, the accounts' directories): a plain memory file system (a memory /var) would hide that.  A writable (installed) root keeps /var on disk.
 . /usr/libexec/pearos/boot/common.sh
 name="pearos_private"
 pearos_private_start()

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Brings up every Wi-Fi card: drivers, wlan interface, wpa_supplicant with a control socket (airportd and the Control Center join through it), DHCP once associated (was rc.d/wsbsd_wifi).
+# Brings up every Wi-Fi card: drivers, wlan interface, wpa_supplicant with a control socket (airportd and the Control Center join through it), DHCP once associated (was boot/wsbsd_wifi).
 # Started by process 1 (launchd/LaunchDaemons/org.pearos.wifi.plist).  License: BSD-2-Clause.
 . /usr/libexec/pearos/boot/common.sh
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH

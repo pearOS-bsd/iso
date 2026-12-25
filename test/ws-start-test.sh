@@ -1,5 +1,5 @@
 #!/bin/sh
-# The window server start of rc.d/macdesktop, with stand-ins for daemon / pgrep / pkill: a GL server that needs 15 s must not be killed, one that never comes up must be followed by the software compositor on the
+# The window server start of boot/macdesktop, with stand-ins for daemon / pgrep / pkill: a GL server that needs 15 s must not be killed, one that never comes up must be followed by the software compositor on the
 # same DRM device (not by wsd-fb, whose console framebuffer is not on the screen any more: ISO 30 stayed on the boot logo).   sh test/ws-start-test.sh
 H="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf $T' EXIT; fail=0
 # the part of macdesktop_start from ws_up to the console fallback

@@ -11,6 +11,7 @@ install -m 644 "$H"/LaunchDaemons/*.plist "$R/System/Library/LaunchDaemons/"
 # devd actions without service(8) (they replace FreeBSD's files of the same names) and the settings of periodic(8)
 mkdir -p "$R/etc/devd" "$R/usr/local/etc/devd"
 for f in "$H"/devd/*.conf; do case $f in */usbmuxd.conf) t=usr/local/etc/devd ;; *) t=etc/devd ;; esac; install -m 644 "$f" "$R/$t/"; done
+install -m 644 "$H/devd.conf" "$R/etc/devd.conf"
 install -m 644 "$H/periodic.conf" "$R/etc/periodic.conf"
 install -m 644 "$H/boot.plist" "$R/System/Library/xpc/launchd.plist"
 for d in etc private/etc; do [ -d "$R/$d" ] && [ ! -L "$R/$d" ] && install -m 644 "$H/pearos.conf" "$R/$d/pearos.conf"; done

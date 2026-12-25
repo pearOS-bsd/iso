@@ -1,5 +1,5 @@
 #!/bin/sh
-# link_files of rc.d/wsbsd_macdeps: files at the top of a folder and below it both become links to files (not a folder with the link inside)
+# link_files of boot/wsbsd_macdeps: files at the top of a folder and below it both become links to files (not a folder with the link inside)
 H="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 eval "$(sed -n '/^link_files()$/,/^}$/p' "$H/launchd/libexec/wsbsd_macdeps")"
 mkdir -p "$T/src/a.component/Contents" "$T/dst"

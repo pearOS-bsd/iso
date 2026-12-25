@@ -24,7 +24,9 @@ hostid)
 	sysctl kern.hostuuid="$id" kern.hostid="$(printf '%d' 0x$(echo -n "$id" | md5 | cut -c 1-8))" >/dev/null
 	;;
 fsck)
-	# only a root that the fstab wants writable is checked and written; the live medium is read-only
+	# only a root that the fstab wants writable is checked and written; the live medium is read-only.  A root that is already writable (mount -uw / in the
+	# single user shell) is left alone: fsck cannot check it and the boot goes on, as on a Mac
+	mount -p | awk '$2 == "/" && $4 !~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' && exit 0
 	case ",$(root_options)," in *,rw,*) fsck -p || exit $? ;; esac
 	;;
 mount-phase-1)

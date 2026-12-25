@@ -1,6 +1,6 @@
 #!/bin/sh
 # wsbsd_runtime (pearOS' libobjc, libdispatch and libc++ in place of the cache's): the ELF stand-ins at the frameworks' paths leave the copy of /System/Library (hide_elf of
-# rc.d/wsbsd_macdeps), Mach-O files and links stay; rc.conf and both rc scripts default to "own".
+# boot/wsbsd_macdeps), Mach-O files and links stay; pearos.conf and both boot scripts default to "own".
 # wsbsd_libxpc (pearOS' libxpc): the same list, its own switch, default "own".
 set -e
 H="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

@@ -38,7 +38,7 @@ fix_app_icons()
 
 # mac_fonts SRC DST MODE: the image carries the fonts of pearOS at Apple's file and PostScript names (pearOS-bsd/fonts, build.sh FONTS=own).  MODE mac (the default): the Mac's fonts of the
 # cache disk (macdeps/fonts.sh) are copied over them, file by file, so where the disk has Apple's font that one is used.  MODE own: nothing is copied, every name shows the fonts of pearOS
-# (to compare the two: wsbsd_fonts="own" in rc.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
+# (to compare the two: wsbsd_fonts="own" in /etc/pearos.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
 mac_fonts()
 {
 	[ "$3" != own ] && [ -d "$1" ] && cp -R "$1"/* "$2"/ 2>/dev/null
@@ -108,7 +108,7 @@ wsbsd_macdeps_start()
 		mdlog "trust store of the Mac: $(ls $TR/Anchors | wc -l | tr -d ' ') anchors"
 	fi
 	# the Mac's coreservicesd (macdeps/system-resources.sh): taken from the cache disk only for wsbsd_coreservicesd_enable=mac, or for AUTO in an image that has not ours
-	# (ours, /usr/libexec/pearos/coreservicesd, is what AUTO runs: rc.d/wsbsd_macstack)
+	# (ours, /usr/libexec/pearos/coreservicesd, is what AUTO runs: boot/wsbsd_macstack)
 	case "$wsbsd_coreservicesd_enable" in mac|MAC) true ;; own|OWN|[Nn][Oo]) false ;; *) [ ! -x /usr/libexec/pearos/coreservicesd ] ;; esac && [ -f /System/Volumes/System/Library/CoreServices/coreservicesd ] && mkdir -p /tmp/big/sl/CoreServices && install -m 755 /System/Volumes/System/Library/CoreServices/coreservicesd /tmp/big/sl/CoreServices/
 	# the resources the Mac's frameworks read from their bundles (macdeps/framework-resources.sh): AppKit's asset catalogs (without them every titled window traps), SwiftUI's and
 	# CoreUI's catalogs and colours, QuartzCore's default.metallib (the glass shaders of WindowServer); only files under Versions/<letter>/Resources, the image has the symlinks
@@ -168,7 +168,7 @@ wsbsd_macdeps_start()
 	done
 	# the agents start their programs through /usr/lib/dyld (the ELF launcher of the image): the Mac's dyld cannot start our ELF programs, and the kernel starts a Mach-O one by itself now
 	for f in /tmp/big/sl/LaunchAgents/*.plist; do [ -f "$f" ] && sed -i '' 's#<string>/usr/lib/dyld</string>##' "$f"; done
-	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, rc.d/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
+	# the Dock is the Mach launchd's job com.apple.Dock.agent (with its Mach services, boot/wsbsd_macstack): the session launchd must not start a second one (two Docks: the second one's
 	# unbound context became a full-screen window that took every click, windows could not be moved)
 	[ -f /usr/libexec/pearos/jobs/com.apple.Dock.agent.plist ] && rm -f /tmp/big/sl/LaunchAgents/com.apple.Dock.agent.plist
 	# the open / save panel's view service: launchd of d refuses a program under AppKit.framework/.../XPCServices (the executable there is a link into the cache disk), so the bundle is copied to a real
@@ -176,7 +176,7 @@ wsbsd_macdeps_start()
 	X=/System/Volumes/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc
 	[ -d "$X" ] && mkdir -p /tmp/big/appkit-xpc && cp -R "$X" /tmp/big/appkit-xpc/
 	mdlog frameworks
-	# wsbsd_runtime="own": rc.d/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
+	# wsbsd_runtime="own": boot/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
 	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; }; then
@@ -211,8 +211,8 @@ wsbsd_macdeps_start()
 			echo "wsbsd_macdeps: pearOS' dyld failed the check (/var/log/dyldcheck.log): using the Mac's"
 		fi
 	fi
-	# DYLD_LIBRARY_PATH of every program of the desktop, in one file for rc.d/wsbsd_launchd, rc.d/macdesktop (the session's launchd: Finder, SystemUIServer and what they start)
-	# and rc.d/wsbsd_macstack (the Mach launchd).  wsbsd_cachelibs="own": pearOS' builds of the open-source libraries in place of the dyld cache's (image built with
+	# DYLD_LIBRARY_PATH of every program of the desktop, in one file for boot/wsbsd_launchd, boot/macdesktop (the session's launchd: Finder, SystemUIServer and what they start)
+	# and boot/wsbsd_macstack (the Mach launchd).  wsbsd_cachelibs="own": pearOS' builds of the open-source libraries in place of the dyld cache's (image built with
 	# CACHE_LIBS=own).  wsbsd_runtime="own": libobjc, libdispatch and libc++ of pearOS, when a program can start with them.
 	# wsbsd_libxpc="own": libxpc of pearOS, the same way (dyld lets a file replace the cache's libxpc only with bit 0x200 of kern.darwinator.amfi_dyld_flags: default 0x3df).
 	mdlog dyld

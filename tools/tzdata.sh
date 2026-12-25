@@ -2,7 +2,7 @@
 # tzdata.sh OUT: the compiled time zone database of the image, from IANA's tzdata (public domain), in the form macOS keeps it in
 # /var/db/timezone/zoneinfo: +VERSION, zone.tab, iso3166.tab, leapseconds, tzdata.zi and the TZif files ("rearguard" data, "posix_only", fat
 # files).  Observed on macOS 26.7.2 (tzdata 2026f): the same file names, the same zone.tab / iso3166.tab / leapseconds, the same
-# transitions 1970-2040 in every zone; older history and encoding differ in some zones.  rc.d/wsbsd_overlay puts it in /var/db/timezone.
+# transitions 1970-2040 in every zone; older history and encoding differ in some zones.  boot/wsbsd_overlay puts it in /var/db/timezone.
 # TZDATA_TARBALL=<file> uses a local copy of the tarball (the SHA-256 is checked either way).  ZIC, MAKE override the tools.
 set -e
 OUT="${1:?output directory}"

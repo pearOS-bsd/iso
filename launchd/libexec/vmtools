@@ -1,5 +1,5 @@
 #!/bin/sh
-# Guest tools of the hypervisor this runs in (iso/tools/guesttools.sh puts them in the image; was started by rc.d/macdesktop).
+# Guest tools of the hypervisor this runs in (iso/tools/guesttools.sh puts them in the image; was started by the rc script macdesktop).
 # Started by process 1 (launchd/LaunchDaemons/org.pearos.vmtools.plist).  License: BSD-2-Clause.
 . /usr/libexec/pearos/boot/common.sh
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH

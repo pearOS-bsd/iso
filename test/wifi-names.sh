@@ -1,6 +1,6 @@
 #!/bin/sh
-# overlay/etc-rc.d-wsbsd_wifi with stub tools: darwinator is loaded before the first wlan interface is made, one interface per card under the name it gets (en1), no second one on the next turns,
-# and wpa_supplicant and dhclient get that name.  No Wi-Fi card is needed.  sh test/wifi-names.sh
+# launchd/libexec/wifi with stub tools: darwinator is loaded before the first wlan interface is made, one interface per card under the name it gets (en1), no second one on the next turns,
+# and wpa_supplicant and dhcp get that name.  No Wi-Fi card is needed.  sh test/wifi-names.sh
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -28,26 +28,26 @@ en0) echo "en0: flags=8843<UP>" ;;
 *) [ "$1" = "$(cat $T/made 2>/dev/null)" ] || exit 1; [ $# -gt 1 ] || printf '%s: flags=8843<UP>\n\tstatus: associated\n\tparent interface: iwlwifi0\n' $1 ;;
 esac
 X
-# the report waits 45 s: here it waits long enough for the other loop to have made the interface
+# the script loops for ever and writes its report after 15 turns: the stand-in of sleep ends it after 16
 stub sleep <<'X'
-[ "$1" != 45 ] || /bin/sleep 2
+echo >> $T/turns; [ $(wc -l < $T/turns) -lt 16 ] || kill $PPID
 X
 stub pgrep <<'X'
 exit 1
 X
-for t in wpa_supplicant dhclient wpa_cli dmesg ln; do stub $t <<'X'
+for t in wpa_supplicant dhcp wpa_cli dmesg ln; do stub $t <<'X'
 echo "$(basename $0) $*" >> $T/calls
 X
 done
-sed -n '/^wsbsd_wifi_start()$/,/^}$/p' "$HERE/overlay/etc-rc.d-wsbsd_wifi" | sed "s,/var/run/,$T/run/,g; s,/var/log/,$T/log/,g" > "$T/fn.sh"
-PATH="$T/bin:$PATH" sh -c '. "$T/fn.sh"; wsbsd_wifi_start; wait'
+sed -e '/common\.sh$/d' -e '/^PATH=/d' -e "s,/usr/libexec/pearos/boot/dhcp,dhcp,g; s,/var/run/,$T/run/,g; s,/var/log/,$T/log/,g" "$HERE/launchd/libexec/wifi" > "$T/fn.sh"
+PATH="$T/bin:$PATH" sh "$T/fn.sh" 2>/dev/null
 fail() { echo "FAIL: $*"; cat "$T/calls"; exit 1; }
 first() { grep -n -- "$1" "$T/calls" | head -1 | cut -d: -f1; }
 [ -n "$(first 'kldload -n darwinator')" ] || fail "darwinator is not loaded"
 [ "$(first 'kldload -n darwinator')" -lt "$(first '^create ')" ] || fail "darwinator is loaded after the interface was made"
 [ "$(grep -c '^create ' "$T/calls")" = 1 ] || fail "not exactly one interface for the card"
 grep -q '^wpa_supplicant .*-i en1 ' "$T/calls" || fail "wpa_supplicant is not on en1"
-grep -q '^dhclient en1$' "$T/calls" || fail "dhclient is not on en1"
+grep -q '^dhcp en1$' "$T/calls" || fail "dhcp is not asked for en1"
 grep -q '^wlan: en1$' "$T/log/wsbsd_wifi.log" || fail "the report does not list en1"
 grep -q '^wlan: en0$' "$T/log/wsbsd_wifi.log" && fail "the report takes the wired en0 for Wi-Fi"
 echo ok

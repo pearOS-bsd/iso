@@ -1,0 +1,20 @@
+#!/bin/sh
+# power suspend|resume STATE: what devd runs on the ACPI events (was /etc/rc.suspend and /etc/rc.resume).  License: BSD-2-Clause.
+PATH=/sbin:/bin:/usr/sbin:/usr/bin; export PATH
+case "$1" in
+suspend)
+	logger -t acpi "suspend $2"
+	sync
+	sleep 3
+	# the kernel waits for this answer before it sleeps
+	acpiconf -k 0
+	;;
+resume)
+	logger -t acpi "resumed $2"
+	sync
+	;;
+*)
+	echo "usage: power suspend|resume STATE" >&2
+	exit 64
+	;;
+esac

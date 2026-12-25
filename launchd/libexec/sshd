@@ -1,5 +1,5 @@
 #!/bin/sh
-# Remote access for testing: sshd only when the boot medium's EFI partition (EFISYS) holds a file ssh.enable (was rc.d/wsbsd_ssh).
+# Remote access for testing: sshd only when the boot medium's EFI partition (EFISYS) holds a file ssh.enable (was boot/wsbsd_ssh).
 # Started by process 1 (launchd/LaunchDaemons/com.openssh.sshd.plist).  License: BSD-2-Clause.
 . /usr/libexec/pearos/boot/common.sh
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH

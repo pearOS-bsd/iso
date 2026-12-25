@@ -3,7 +3,7 @@
 # console back (text VT), and shows a menu: crash summary, retry, safe mode, root shell, network + sshd, copy of the logs, reboot, power off.  A login also waits on ttyv1 (Ctrl+Alt+F2).
 # It needs NO MACCACHE disk and no Apple file: /bin/sh and the FreeBSD base system only.  The same file is the command `pearos-rescue` (trigger | status | logs) and the menu (`wsbsd_rescue _menu`).
 #
-# Tunables (kenv, i.e. /boot/loader.conf or the loader prompt; or rc.conf with the names in brackets):
+# Tunables (kenv, i.e. /boot/loader.conf or the loader prompt; or /etc/pearos.conf with the names in brackets):
 #   wsbsd.rescue=0|1|force     0: the service does nothing; 1 (default): on; force: also in the test VMs (see below) [wsbsd_rescue_mode]
 #   wsbsd.rescue_grace=N       seconds from boot before the desktop is checked (default 300) [wsbsd_rescue_grace]
 # Automatic triggers: Failing = WindowServer, and Dock + Finder (an account is on the screen) or loginwindow (the login window is up), missing in 2 checks 20 s apart, after the grace period; or a

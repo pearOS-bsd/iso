@@ -1,6 +1,6 @@
 # Common part of the boot scripts of /usr/libexec/pearos/boot (sourced): the settings of /etc/pearos.conf and the start of the script's function.
 # The script sets name=NAME and defines NAME_start (NAME_stop ...).  "start" does nothing when NAME_enable is set to something else than YES;
-# "onestart" does not look at it (the rc.d wrappers of a boot with FreeBSD's init, which have their own switch).
+# "onestart" (a call by hand) does not look at it.
 [ -r /etc/pearos.conf ] && . /etc/pearos.conf
 checkyesno()
 {

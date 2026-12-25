@@ -3,7 +3,7 @@
 # The runtime libraries of pearOS that take the place of the dyld cache's copies: libobjc (objc4), libdispatch, libc++, libc++abi and libunwind (LLVM), built on FreeBSD
 # with no file of Apple's; and libxpc (pearOS-bsd/libxpc).
 #   sh tools/runtime-libs.sh DYLDREPO HDRS OUT LIBOBJC LIBDISPATCH LIBCXX LIBSYSTEM WORK LIBXPC
-#   HDRS: the work directory of dyld/tools/sdk/build-dyld.sh;  OUT: gets the six dylibs, flat (rc.conf wsbsd_runtime puts it in DYLD_LIBRARY_PATH), and libxpc.dylib in OUT/xpc (a switch of its own, wsbsd_libxpc);
+#   HDRS: the work directory of dyld/tools/sdk/build-dyld.sh;  OUT: gets the six dylibs, flat (pearos.conf wsbsd_runtime puts it in DYLD_LIBRARY_PATH), and libxpc.dylib in OUT/xpc (a switch of its own, wsbsd_libxpc);
 #   LIBCXX needs llvm-project sources of the compiler's release (LLVM_DIR, else fetched into WORK) and a libSystem.B to link against (built from LIBSYSTEM, not installed)
 set -e
 [ $# = 9 ] || { sed -n 5,7p "$0"; exit 1; }

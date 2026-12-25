@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the choice of the CarbonCore server in launchd/libexec/wsbsd_macstack (wsbsd_coreservicesd_enable: AUTO, own, mac, NO) for every combination of
-# "the Mac's coreservicesd is on the cache disk" and "ours is in the image".  The decision is cut out of the rc script and run with its file tests pointed at a temporary tree.
+# "the Mac's coreservicesd is on the cache disk" and "ours is in the image".  The decision is cut out of the boot script and run with its file tests pointed at a temporary tree.
 H="$(cd "$(dirname "$0")/.." && pwd)"; R="$H/launchd/libexec/wsbsd_macstack"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 snip=$(grep -o 'MACOK=no; .*\[ \$CSD = mac \] && \[ \$MACOK = no \]; } && CSD=stub;' "$R") || { echo "FAIL: decision not found in $R"; exit 1; }
 snip=$(printf '%s' "$snip" | sed "s|/System/Library/CoreServices/coreservicesd|\$T/macbin|g")

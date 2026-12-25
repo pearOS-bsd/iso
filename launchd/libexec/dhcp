@@ -4,6 +4,7 @@
 . /usr/libexec/pearos/boot/common.sh
 i="$1"
 [ -n "$i" ] || exit 64
+case " $(/sbin/ifconfig -l ether) " in *" $i "*) ;; *) exit 0 ;; esac
 case "${network_dhcp:-YES}" in [Nn][Oo]) exit 0 ;; esac
 # configd (IPConfiguration) owns the addresses once it runs
 /usr/bin/pgrep -qx configd && exit 0

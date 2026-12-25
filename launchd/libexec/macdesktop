@@ -8,8 +8,6 @@ WS=/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/Win
 macdesktop_start()
 {
 	conscontrol mute on >/dev/null 2>&1
-	# the guest tools of a hypervisor are the job org.pearos.vmtools; only a boot with FreeBSD's init has to start them here
-	[ "$(ps -o comm= -p 1)" = launchd ] || daemon -f /usr/libexec/pearos/boot/vmtools
 	export WSD_SPLASH=1 WS_SOCKET=/var/run/WindowServer.sock HOME=/Users/root XDG_CURRENT_DESKTOP=Aqua XDG_SESSION_DESKTOP=Aqua XDG_SESSION_TYPE=WindowServer TERM=xterm-256color
 	[ -x /bin/zsh ] && export SHELL=/bin/zsh
 	# the table of messages of the SkyLight that Mach programs use (the one of the Mac the cache comes from): macdesktop_opset="26" for macOS 26.x; unset = the newest table (27).  Without the right one the transactions of such a program (window level, order) are refused (code 1001) and its windows stay at level 0
@@ -33,10 +31,10 @@ macdesktop_start()
 	rm -f $WS_SOCKET
 	# with a GPU driver loaded (wsbsd_gpu): the DRM/KMS display and the OpenGL ES compositor (WindowServer falls back to the software compositor by itself when EGL / GLES2 cannot start); when there is no
 	# /dev/dri/card0, a CI run, or WindowServer cannot take the display within a few seconds: the console framebuffer with the software compositor (wsd-fb)
-	# the frame-rate overlay (WindowServer -F) is a test aid, not part of the desktop: only with macdesktop_fps="YES" in rc.conf or when /etc/macdesktop.fps exists
+	# the frame-rate overlay (WindowServer -F) is a test aid, not part of the desktop: only with macdesktop_fps="YES" in /etc/pearos.conf or when /etc/macdesktop.fps exists
 	FPSOPT=; { [ "$macdesktop_fps" = YES ] || [ -e /etc/macdesktop.fps ]; } && FPSOPT=-F
 	# glass path: the window server paints the source of a glass's CAPortalLayer (the contents of NSGlassEffectView: the Finder's floating sidebar) after the tree when /tmp/ca-defer exists (WindowServer ca_scene.c);
-	# /tmp is a memory file system, so it is made at every boot, before the window server starts.  macdesktop_ca_defer="NO" in rc.conf leaves it out.
+	# /tmp is a memory file system, so it is made at every boot, before the window server starts.  macdesktop_ca_defer="NO" in /etc/pearos.conf leaves it out.
 	[ "${macdesktop_ca_defer:-YES}" = YES ] && touch /tmp/ca-defer
 	# A first start from a cold disk can take much longer than usual (ISO 30: more than 10 s, the server was killed while it was starting): wait up to a minute for its socket while it runs.  And the console
 	# framebuffer is not on the screen any more once a server has taken the display through DRM (virtio: the login window was drawn, the boot logo stayed): the second try is the software compositor on the
@@ -100,7 +98,7 @@ macdesktop_start()
 		[ -e $H/.zshrc ] || { : > $H/.zshrc; chown $U $H/.zshrc; }       # zsh asks "you have no zsh startup files" (zsh-newuser-install) when the home has none: an empty one is enough
 		grep -qx $N $SD/sessions || echo $N >> $SD/sessions
 		chmod 666 $WS_SOCKET 2>/dev/null
-		# the Mach programs of the session (the launch agents: Finder, SystemUIServer, and what they start) load the same libraries as those of the Mach launchd (rc.d/wsbsd_macdeps)
+		# the Mach programs of the session (the launch agents: Finder, SystemUIServer, and what they start) load the same libraries as those of the Mach launchd (boot/wsbsd_macdeps)
 		CL=$(cat /tmp/big/dyld-library-path 2>/dev/null)
 		if [ -x /usr/libexec/launchd ] && ls /System/Library/LaunchAgents/*.plist >/dev/null 2>&1; then
 			daemon -u $U -o /var/log/launchd.$U.log -p $SD/launchd.$U.pid env HOME=$H USER=$U LOGNAME=$U ${CL:+DYLD_LIBRARY_PATH=$CL} /usr/libexec/launchd /System/Library/LaunchAgents

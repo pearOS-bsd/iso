@@ -1,5 +1,5 @@
 #!/bin/sh
-# The font switch of rc.d/wsbsd_macdeps: with "mac" the Mac's fonts replace the image's file by file (and the others stay), with "own" nothing of the Mac's is copied.
+# The font switch of boot/wsbsd_macdeps: with "mac" the Mac's fonts replace the image's file by file (and the others stay), with "own" nothing of the Mac's is copied.
 H="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 eval "$(sed -n '/^mac_fonts()/,/^}/p' "$H/launchd/libexec/wsbsd_macdeps")"
 bad=0
@@ -12,6 +12,6 @@ for mode in mac own; do
 	[ "$(cat "$T/img/Menlo.ttc")" = pear ] || { echo "FAIL $mode: a font the disk does not have was lost"; bad=1; }
 done
 mac_fonts "$T/nothing" "$T/img" mac || { echo "FAIL: a disk without Fonts"; bad=1; }
-grep -q 'mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts' "$H/launchd/libexec/wsbsd_macdeps" || { echo "FAIL: the rc script does not call mac_fonts"; bad=1; }
+grep -q 'mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts' "$H/launchd/libexec/wsbsd_macdeps" || { echo "FAIL: the boot script does not call mac_fonts"; bad=1; }
 [ $bad = 0 ] && echo "font switch: ok"
 exit $bad

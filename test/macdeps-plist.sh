@@ -1,5 +1,5 @@
 #!/bin/sh
-# plist_key of rc.d/wsbsd_macdeps: the string value of a key, on the same line or the next; nothing for another type; fast on a large plist
+# plist_key of boot/wsbsd_macdeps: the string value of a key, on the same line or the next; nothing for another type; fast on a large plist
 H="$(cd "$(dirname "$0")/.." && pwd)"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 eval "$(sed -n '/^plist_key()$/,/^}$/p' "$H/launchd/libexec/wsbsd_macdeps")"
 {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/tzdata.sh makes a tree with the names macOS has in /var/db/timezone/zoneinfo, and rc.d/wsbsd_overlay links it there.
+# tools/tzdata.sh makes a tree with the names macOS has in /var/db/timezone/zoneinfo, and boot/wsbsd_overlay links it there.
 cd "$(dirname "$0")/.." || exit 1
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 sh tools/tzdata.sh "$T/z" || exit 1
