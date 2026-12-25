@@ -91,6 +91,11 @@
 			<key>ProgramArguments</key>
 			<array><string>/usr/libexec/pearos/boot/wsbsd_macdeps</string><string>start</string></array>
 		</dict>
+		<key>systemlibs</key>
+		<dict>
+			<key>ProgramArguments</key>
+			<array><string>/usr/libexec/pearos/boot/wsbsd_systemlibs</string><string>start</string></array>
+		</dict>
 		<key>applecmds</key>
 		<dict>
 			<key>ProgramArguments</key>

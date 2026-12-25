@@ -2,7 +2,12 @@
 # The desktop: the window server on the console framebuffer, then the login-less session (Terminal). Silent: kernel messages are muted so that nothing is drawn over the screen.
 . /usr/libexec/pearos/boot/common.sh
 # /usr/lib/dyld is the ELF launcher of the image, or the Mac'"'"'s own dyld (a Mach-O, put there by wsbsd_macdeps) that cannot start our GNUstep programs: then they are started directly
-DYLD=/usr/lib/dyld; [ "$(head -c4 $DYLD 2>/dev/null | tail -c3)" = ELF ] || DYLD=""
+# With pearOS' own system libraries /usr/lib/dyld is a Mach-O too and the launcher is at /usr/local/libexec/dyld (tools/system-libs.sh).  The Mac's /usr/lib is
+# the one mounted over the image's (wsbsd_macdeps): then the programs are started directly, as before
+DYLD=/usr/lib/dyld
+if [ "$(head -c4 $DYLD 2>/dev/null | tail -c3)" != ELF ]; then
+	DYLD=/usr/local/libexec/dyld; mount -p | awk '$2 == "/usr/lib"' | grep -q . && DYLD=""; [ -x "$DYLD" ] || DYLD=""
+fi
 name="macdesktop"
 WS=/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/WindowServer
 macdesktop_start()

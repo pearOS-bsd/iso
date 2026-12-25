@@ -348,9 +348,10 @@ if [ "${RUNTIME:-own}" = own ] && [ -x "$ROOT/usr/libexec/pearos/dyld" ]; then
 		echo "runtime libraries built: $(ls "$ROOT/usr/local/lib/pear-runtime" "$ROOT/usr/local/lib/pear-xpc" | tr '\n' ' ')"
 	else echo "NOTE: the runtime libraries did not build (see $WORK/runtime.log): the programs use the cache's"; tail -5 "$WORK/runtime.log"; fi
 fi
-# Our whole /usr/lib/system (libsystem tools/full.sh: dyld, libSystem.B re-exporting every library we have, libobjc, libc++), installed ASIDE in
-# /usr/share/pearos/system-root: nothing loads it by default.  It is what Apple's commands and early boot will run on without the Mac's cache.  SYSTEMLIBS=none leaves it out.
-if [ "${SYSTEMLIBS:-own}" = own ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] && [ -f "$LSYS_DIR/tools/full.sh" ]; then
+# Our whole /usr/lib/system (libsystem tools/full.sh: dyld, libSystem.B re-exporting every library we have, libobjc, libc++), staged in
+# /usr/share/pearos/system-root and, by default, installed as the image's own /usr/lib further down (tools/system-libs.sh): without the Mac's cache disk the
+# Mach-O programs run on it (boot/wsbsd_systemlibs).  SYSTEMLIBS=aside only stages it (nothing loads it), SYSTEMLIBS=none leaves it out.
+if [ "${SYSTEMLIBS:-own}" != none ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] && [ -f "$LSYS_DIR/tools/full.sh" ]; then
 	rm -rf "$WORK/system-root"
 	if sh "$LSYS_DIR/tools/full.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/system-root" "$DISP_DIR" "$XPC_DIR" "$CXX_DIR" "${LLVM_DIR:-$WORK/llvm-project}" "$OBJC_DIR" >"$WORK/system-root.log" 2>&1 && [ ! -s "$WORK/system-root/usr/lib/system/imports-missing.txt" ]; then
 		install -d "$ROOT/usr/share/pearos/system-root/usr"; cp -R "$WORK/system-root/usr/lib" "$ROOT/usr/share/pearos/system-root/usr/"; echo "system libraries built: $(ls "$WORK/system-root/usr/lib/system/"*.dylib | wc -l | tr -d ' ') under /usr/share/pearos/system-root"
@@ -692,6 +693,13 @@ if [ -n "$APPLE_CMDS" ]; then
 		sh "$HERE/tools/system-root-login.sh" "$S" "$APPLE_CMDS/root" "$WORK/sec-root" "$SEC_DIR" || { echo "image check failed: su and PAM of the system root"; exit 1; }
 	else echo "NOTE: no su in the system root (needs its OpenDirectory.framework, the PAM modules and su of cmds)"; fi
 fi
+# pearOS' system libraries become the image's /usr/lib (after everything that fills the system root and the launch agents)
+case "${SYSTEMLIBS:-own}" in
+own)	if [ -f "$ROOT/usr/share/pearos/system-root/usr/lib/libSystem.B.dylib" ]; then sh "$HERE/tools/system-libs.sh" "$ROOT" || exit 1
+	elif [ -z "${PEAR_ALLOW_PARTIAL:-}" ]; then echo "ERROR: pearOS' system libraries are not built (see $WORK/system-root.log and $WORK/runtime.log); SYSTEMLIBS=none or PEAR_ALLOW_PARTIAL=1 goes on without"; exit 1; fi ;;
+aside|none) ;;
+*)	echo "SYSTEMLIBS must be own, aside or none"; exit 1 ;;
+esac
 # the rescue watchdog (docs/development/RESCUE.md): base system only, needs no cache disk; the same file is the command pearos-rescue (trigger | status | logs)
 install -d "$ROOT/usr/sbin"
 # launchd as process 1 (docs development/LAUNCHD-PID1.md): the native /sbin/launchd (d/darwin/launchd/pid1), its boot tasks, daemons and scripts.
