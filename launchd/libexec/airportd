@@ -1,0 +1,10 @@
+#!/bin/sh
+# The Wi-Fi daemon behind CoreWLAN (XPC com.apple.airportd and com.apple.corewlan-xpc over WSBSD_XPC_DIR, not Mach ports: hence no MachServices here).
+# Started by process 1 (launchd/LaunchDaemons/com.apple.airportd.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+case "${airportd_enable:-YES}" in [Nn][Oo]) exit 0 ;; esac
+[ -x /usr/libexec/airportd ] || exit 0
+mkdir -p /var/run/xpc /Library/Preferences
+export WSBSD_XPC_DIR=/var/run/xpc
+exec /usr/libexec/airportd

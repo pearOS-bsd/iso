@@ -1,0 +1,28 @@
+#!/bin/sh
+# motd, os-release and vi recovery (was rc.d motd, os-release, virecover).
+# Started by process 1 (launchd/LaunchDaemons/org.pearos.system-records.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+# dmesg.boot and the login records are boot and shutdown tasks of launchd (early, boot.plist).
+
+T=$(mktemp -t motd) && { uname -v; cat /etc/motd.template 2>/dev/null; } > $T && install -m 644 $T /var/run/motd; rm -f $T
+
+v=$(freebsd-version -u)
+T=$(mktemp -t os-release) && cat > $T <<EOT && install -m 444 $T /var/run/os-release
+NAME=FreeBSD
+VERSION="$v"
+VERSION_ID="${v%%[^0-9.]*}"
+ID=freebsd
+ANSI_COLOR="0;31"
+PRETTY_NAME="FreeBSD $v"
+CPE_NAME="cpe:/o:freebsd:freebsd:${v%%[^0-9.]*}"
+HOME_URL="https://FreeBSD.org/"
+BUG_REPORT_URL="https://bugs.FreeBSD.org/"
+EOT
+rm -f "$T"
+
+# unmodified or empty vi backups are dropped (there is no mailer to announce the others)
+if [ -d /var/tmp/vi.recover ]; then
+	find /var/tmp/vi.recover -type f -name 'vi.*' \( -perm -100 -o -size 0 \) -delete
+fi
+

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Bonjour when Apple's mDNSResponder cannot run: FreeBSD's mdnsd (was rc.d/wsbsd_mdns).
+# Started by process 1 (launchd/LaunchDaemons/org.pearos.mdnsd.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+case "${wsbsd_mdns_enable:-YES}" in [Nn][Oo]) exit 0 ;; esac
+# With the Mac's cache disk, Apple's mDNSResponder (a job of the Mach launchd) serves /var/run/mDNSResponder; FreeBSD's programs look for /var/run/mdnsd.
+if [ -x /usr/sbin/mDNSResponder ] && [ -d /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld ]; then
+	ln -sfn /var/run/mDNSResponder /var/run/mdnsd
+	exit 0
+fi
+[ -x /usr/local/sbin/mdnsd ] || exit 0
+# the Mac's libSystem looks for /var/run/mDNSResponder
+ln -sfn /var/run/mdnsd /var/run/mDNSResponder
+exec /usr/local/sbin/mdnsd -foreground

@@ -1,0 +1,10 @@
+#!/bin/sh
+# The notification daemon of the FreeBSD-native programs (XPC over WSBSD_XPC_DIR; Mac programs use the Mach job in /usr/libexec/pearos/jobs).
+# Started by process 1 (launchd/LaunchDaemons/com.apple.usernoted.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+case "${usernoted_enable:-YES}" in [Nn][Oo]) exit 0 ;; esac
+[ -x /usr/libexec/usernoted ] || exit 0
+mkdir -p /var/run/xpc /var/db/usernoted
+export WSBSD_XPC_DIR=/var/run/xpc WSBSD_UN_DIR=/var/db/usernoted HOME=/root
+exec /usr/libexec/usernoted

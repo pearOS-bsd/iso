@@ -1,0 +1,64 @@
+#!/bin/sh
+#
+# Copyright (c) 2005 Maksim Yevmenkin <m_evmenkin@yahoo.com>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions
+# are met:
+# 1. Redistributions of source code must retain the above copyright
+#    notice, this list of conditions and the following disclaimer.
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+# OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+# HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+# LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+# OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+# SUCH DAMAGE.
+#
+
+# Modified for pearOS: from FreeBSD's /etc/rc.d/bluetooth, without rc.subr.
+# btstack ubtN [start|stop]: the netgraph HCI / L2CAP stack of one Bluetooth controller (called by wsbsd_bluetooth and devd).
+dev="$1"
+case "$dev" in ubt[0-9]*) ;; *) echo "btstack: unsupported device: $dev" >&2; exit 64 ;; esac
+
+stop()
+{
+	ngctl shutdown ${dev}hci: >/dev/null 2>&1
+	ngctl shutdown ${dev}l2cap: >/dev/null 2>&1
+}
+if [ "$2" = stop ]; then stop; exit 0; fi
+
+# defaults, then /etc/defaults/bluetooth.device.conf and /etc/bluetooth/ubtN.conf
+authentication_enable=0 class=ff:01:0c connectable=1 discoverable=0 encryption_mode=0 hci_debug_level=3 l2cap_debug_level=3 role_switch=1
+local_name="$(/usr/bin/uname -n) ($dev)"
+for f in /etc/defaults/bluetooth.device.conf /etc/bluetooth/$dev.conf; do
+	[ -r $f ] && . $f
+done
+yes() { case "$1" in 1|[Yy][Ee][Ss]|[Tt][Rr][Uu][Ee]|[Oo][Nn]) return 0 ;; esac; return 1; }
+hci() { /usr/sbin/hccontrol -n ${dev}hci "$@" >/dev/null 2>&1; }
+ng() { ngctl "$@" >/dev/null 2>&1; }
+
+setup()
+{
+	ng mkpeer ${dev}: hci hook drv && ng name ${dev}:hook ${dev}hci && ng msg ${dev}hci: set_debug $hci_debug_level &&
+	ng mkpeer ${dev}hci: l2cap acl hci && ng name ${dev}hci:acl ${dev}l2cap && ng msg ${dev}l2cap: set_debug $l2cap_debug_level &&
+	ng connect ${dev}hci: btsock_hci_raw: raw ${dev}raw && ng connect ${dev}l2cap: btsock_l2c_raw: ctl ${dev}ctl &&
+	ng connect ${dev}l2cap: btsock_l2c: l2c ${dev}l2c || return 1
+	hci reset || hci reset || hci reset || return 1
+	hci read_bd_addr && hci read_local_supported_features && hci read_buffer_size || return 1
+	scan=0; yes $discoverable && scan=1; yes $connectable && scan=$((scan + 2))
+	case "$encryption_mode" in [Pp]2[Pp]|1) enc=1 ;; [Aa][Ll][Ll]|2) enc=2 ;; *) enc=0 ;; esac
+	auth=0; yes $authentication_enable && auth=1
+	rs=0; yes $role_switch && rs=1
+	hci write_scan_enable $scan && hci write_class_of_device $class && hci write_authentication_enable $auth &&
+	hci write_encryption_mode $enc && hci write_node_role_switch $rs && hci change_local_name "$local_name" && hci initialize
+}
+setup || { stop; echo "btstack: unable to set up $dev" >&2; exit 1; }

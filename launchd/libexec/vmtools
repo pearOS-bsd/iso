@@ -1,0 +1,16 @@
+#!/bin/sh
+# Guest tools of the hypervisor this runs in (iso/tools/guesttools.sh puts them in the image; was started by rc.d/macdesktop).
+# Started by process 1 (launchd/LaunchDaemons/org.pearos.vmtools.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+case "$(kenv -q smbios.system.product)" in
+VMware*)
+	[ -x /usr/local/bin/vmtoolsd ] || exit 0
+	for m in vmmemctl vmblock; do kldload -n $m >/dev/null 2>&1; done
+	exec /usr/local/bin/vmtoolsd -c /usr/local/share/vmware-tools/tools.conf -p /usr/local/lib/open-vm-tools/plugins/vmsvc ;;
+VirtualBox*)
+	[ -x /usr/local/sbin/VBoxService ] || exit 0
+	kldload -n vboxguest >/dev/null 2>&1
+	exec /usr/local/sbin/VBoxService -f ;;
+esac
+exit 0

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pairing and multiplexing daemon for the iPhone (USB tethering); runs always and watches hotplug itself (was started by devd).
+# Started by process 1 (launchd/LaunchDaemons/com.apple.usbmuxd.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+[ -x /usr/local/sbin/usbmuxd ] || exit 0
+exec /usr/local/sbin/usbmuxd -f -U usbmuxd

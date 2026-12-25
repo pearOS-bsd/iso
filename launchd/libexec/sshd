@@ -1,0 +1,20 @@
+#!/bin/sh
+# Remote access for testing: sshd only when the boot medium's EFI partition (EFISYS) holds a file ssh.enable (was rc.d/wsbsd_ssh).
+# Started by process 1 (launchd/LaunchDaemons/com.openssh.sshd.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+# The public key lines of ssh.enable may log in to any account; alex / pear also works with its password.  The host key is made at boot (read-only medium).
+case "${wsbsd_ssh_enable:-YES}" in [Nn][Oo]) exit 0 ;; esac
+M=/var/run/wsbsd_esp; mkdir -p $M; found=0
+for dev in /dev/msdosfs/EFISYS $(ls /dev/ada*p1 /dev/da*p1 /dev/nvd*p1 /dev/nda*p1 /dev/vtbd*p1 /dev/mmcsd*p1 /dev/cd* 2>/dev/null); do
+	[ -e "$dev" ] || continue
+	mount -t msdosfs -o ro "$dev" $M 2>/dev/null || continue
+	if [ -f $M/ssh.enable ]; then found=1; grep -E '^(ssh-|ecdsa-|sk-)' $M/ssh.enable > /var/run/wsbsd_authorized_keys 2>/dev/null; umount $M 2>/dev/null; break; fi
+	umount $M 2>/dev/null
+done
+[ $found = 1 ] || exit 0
+chmod 644 /var/run/wsbsd_authorized_keys 2>/dev/null
+K=/var/run/wsbsd_ssh_host_ed25519_key; [ -f $K ] || ssh-keygen -q -t ed25519 -N '' -f $K
+mkdir -p /var/empty
+echo "sshd: ssh.enable found on the EFI partition" > /dev/console 2>/dev/null
+exec /usr/sbin/sshd -D -h $K -o AuthorizedKeysFile=/var/run/wsbsd_authorized_keys -o PasswordAuthentication=yes -o PermitRootLogin=no -o UsePAM=yes -o PidFile=/var/run/wsbsd_sshd.pid -o StrictModes=no

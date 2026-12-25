@@ -1,0 +1,9 @@
+#!/bin/sh
+# devmatch '?NOMATCH...': load the module of a device that appeared without a driver (was "service devmatch quietstart").  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+block=" ${devmatch_blocklist:-uhid} $(/bin/kenv -q devmatch_blocklist) "
+for m in $(/sbin/devmatch -p "$1" | /usr/bin/sort -u); do
+	m=${m%.ko}
+	case "$block" in *" $m "*) continue ;; esac
+	/sbin/kldload -n "$m"
+done

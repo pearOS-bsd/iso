@@ -1,0 +1,9 @@
+#!/bin/sh
+# The system log daemon (was rc.d/syslogd and the boot run of rc.d/newsyslog).
+# Started by process 1 (launchd/LaunchDaemons/com.apple.syslogd.plist).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin; export PATH
+newsyslog -CN >/dev/null 2>&1		# create the log files that are missing
+[ -L /dev/log ] || ln -sf /var/run/log /dev/log
+rm -f /var/run/log
+exec /usr/sbin/syslogd -F -s

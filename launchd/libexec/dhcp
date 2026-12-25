@@ -1,0 +1,13 @@
+#!/bin/sh
+# dhcp IFNAME: ask for an address on one interface unless somebody already does (was "service dhclient quietstart IFNAME").
+# Called by network, wifi and devd (launchd/devd/dhclient.conf).  License: BSD-2-Clause.
+. /usr/libexec/pearos/boot/common.sh
+i="$1"
+[ -n "$i" ] || exit 64
+case "${network_dhcp:-YES}" in [Nn][Oo]) exit 0 ;; esac
+# configd (IPConfiguration) owns the addresses once it runs
+/usr/bin/pgrep -qx configd && exit 0
+/usr/bin/pgrep -qf "^dhclient: $i( |\$)" && exit 0
+/sbin/ifconfig "$i" up 2>/dev/null || exit 0
+/usr/bin/install -d -m 755 /var/run/dhclient
+exec /sbin/dhclient -b "$i" >/dev/null 2>&1

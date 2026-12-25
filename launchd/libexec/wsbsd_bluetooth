@@ -1,6 +1,6 @@
 #!/bin/sh
 # Brings up every USB Bluetooth controller: loads the netgraph stack and ng_ubt, uploads the firmware the Intel and Realtek controllers need (iwmbtfw, rtlbtfw, firmware from the iwmbt-firmware and
-# rtlbt-firmware packages), and starts FreeBSD's own bluetooth service (hci, l2cap, hcsecd, sdpd) on each controller.
+# rtlbt-firmware packages), and sets up the netgraph stack (btstack) on each controller.
 . /usr/libexec/pearos/boot/common.sh
 name="wsbsd_bluetooth"
 wsbsd_bluetooth_start()
@@ -13,6 +13,6 @@ wsbsd_bluetooth_start()
 	  if command -v iwmbtfw >/dev/null 2>&1; then for d in $(usbconfig list 2>/dev/null | grep -i -E 'vendor=0x8087|Intel' | sed 's/:.*//'); do iwmbtfw -d "$d" -f /usr/local/share/iwmbt-firmware >/dev/null 2>&1; done; fi
 	  if command -v rtlbtfw >/dev/null 2>&1; then for d in $(usbconfig list 2>/dev/null | grep -i -E 'vendor=0x0bda|Realtek' | sed 's/:.*//'); do rtlbtfw -d "$d" -f /usr/local/share/rtlbt-firmware >/dev/null 2>&1; done; fi
 	  sleep 1
-	  for n in $(ngctl list 2>/dev/null | sed -n 's/.*Name: *\(ubt[0-9]*\).*/\1/p'); do service bluetooth start "$n" >/dev/null 2>&1; done ) &
+	  for n in $(ngctl list 2>/dev/null | sed -n 's/.*Name: *\(ubt[0-9]*\).*/\1/p'); do /usr/libexec/pearos/boot/btstack "$n" >/dev/null 2>&1; done ) &
 }
 boot_run "$@"
