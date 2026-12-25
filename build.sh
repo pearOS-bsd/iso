@@ -354,6 +354,12 @@ if [ "${SYSTEMLIBS:-own}" = own ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] 
 	rm -rf "$WORK/system-root"
 	if sh "$LSYS_DIR/tools/full.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/system-root" "$DISP_DIR" "$XPC_DIR" "$CXX_DIR" "${LLVM_DIR:-$WORK/llvm-project}" "$OBJC_DIR" >"$WORK/system-root.log" 2>&1 && [ ! -s "$WORK/system-root/usr/lib/system/imports-missing.txt" ]; then
 		install -d "$ROOT/usr/share/pearos/system-root/usr"; cp -R "$WORK/system-root/usr/lib" "$ROOT/usr/share/pearos/system-root/usr/"; echo "system libraries built: $(ls "$WORK/system-root/usr/lib/system/"*.dylib | wc -l | tr -d ' ') under /usr/share/pearos/system-root"
+		# the libraries Apple's commands link besides libSystem (libutil, libncurses, libbz2, libmd, libxo ...: thirdparty/cache-libs), at Apple's paths
+		clt="${CACHE_LIBS_TARBALL:-$WORK/cache-libs-x86_64.tar.gz}"
+		[ -f "$clt" ] || curl -fsSL --retry 3 -o "$clt" https://github.com/pearOS-bsd/thirdparty/releases/download/cache-libs/cache-libs-x86_64.tar.gz || { echo "cache-libs download failed"; exit 1; }
+		tar -C "$ROOT/usr/share/pearos/system-root" -xzf "$clt"
+		rm -f "$ROOT/usr/share/pearos/system-root/usr/lib/libsqlite3.dylib" "$ROOT/usr/share/pearos/system-root/usr/lib/libmecab.dylib"	# still lack some of Apple's exports
+		for l in libutil.dylib libncurses.5.4.dylib libbz2.1.0.dylib libmd.dylib libxo.dylib libiconv.2.dylib; do [ -s "$ROOT/usr/share/pearos/system-root/usr/lib/$l" ] || { echo "image check failed: $l missing in the system root"; exit 1; }; done
 	else echo "NOTE: the system libraries did not build or have unresolved imports (see $WORK/system-root.log)"; tail -5 "$WORK/system-root.log"; fi
 fi
 # CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the
