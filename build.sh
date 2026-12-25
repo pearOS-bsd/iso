@@ -681,6 +681,9 @@ pw -R "$ROOT" groupshow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" groupadd _m
 pw -R "$ROOT" usershow _mds_stores >/dev/null 2>&1 || pw -R "$ROOT" useradd _mds_stores -u 308 -g 308 -c "Spotlight File Metadata Index Daemon" -d /var/empty -s /usr/bin/false
 pw -R "$ROOT" groupshow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" groupadd _spotlight -g 89
 pw -R "$ROOT" usershow _spotlight >/dev/null 2>&1 || pw -R "$ROOT" useradd _spotlight -u 89 -g 89 -c Spotlight -d /var/empty -s /usr/bin/false
+# the account usbmuxd drops to (the FreeBSD package creates it; the image only copies the files of the package)
+pw -R "$ROOT" groupshow usbmuxd >/dev/null 2>&1 || pw -R "$ROOT" groupadd usbmuxd -g 274
+pw -R "$ROOT" usershow usbmuxd >/dev/null 2>&1 || pw -R "$ROOT" useradd usbmuxd -u 274 -g 274 -c "USB multiplexing daemon" -d /nonexistent -s /usr/sbin/nologin
 # Code signatures: darwinator answers csops(CS_OPS_ENTITLEMENTS_BLOB / DER / IDENTITY) from the signature of the program's file, and the daemons that check a peer (trustd, secd,
 # securityd, containermanagerd, secinitd ...) ask for the entitlements.  tools/pcodesign.py signs ad hoc with the entitlements that Apple's own program of that name has
 # (entitlements/<name>.plist, the values read from macOS 26.7.2) and is byte identical with the Mac's codesign (tests/pcodesign-check.sh).  Programs without a file there stay unsigned.
