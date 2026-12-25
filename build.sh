@@ -352,6 +352,14 @@ if [ "${RUNTIME:-own}" = own ] && [ -x "$ROOT/usr/libexec/pearos/dyld" ]; then
 		echo "runtime libraries built: $(ls "$ROOT/usr/local/lib/pear-runtime" "$ROOT/usr/local/lib/pear-xpc" | tr '\n' ' ')"
 	else echo "NOTE: the runtime libraries did not build (see $WORK/runtime.log): the programs use the cache's"; tail -5 "$WORK/runtime.log"; fi
 fi
+# Our whole /usr/lib/system (libsystem tools/full.sh: dyld, libSystem.B re-exporting every library we have, libobjc, libc++), installed ASIDE in
+# /usr/share/pearos/system-root: nothing loads it by default.  It is what Apple's commands and early boot will run on without the Mac's cache.  SYSTEMLIBS=none leaves it out.
+if [ "${SYSTEMLIBS:-own}" = own ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] && [ -f "$LSYS_DIR/tools/full.sh" ]; then
+	rm -rf "$WORK/system-root"
+	if sh "$LSYS_DIR/tools/full.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/system-root" "$DISP_DIR" "$XPC_DIR" "$CXX_DIR" "${LLVM_DIR:-$WORK/llvm-project}" "$OBJC_DIR" >"$WORK/system-root.log" 2>&1 && [ ! -s "$WORK/system-root/usr/lib/system/imports-missing.txt" ]; then
+		install -d "$ROOT/usr/share/pearos/system-root/usr"; cp -R "$WORK/system-root/usr/lib" "$ROOT/usr/share/pearos/system-root/usr/"; echo "system libraries built: $(ls "$WORK/system-root/usr/lib/system/"*.dylib | wc -l | tr -d ' ') under /usr/share/pearos/system-root"
+	else echo "NOTE: the system libraries did not build or have unresolved imports (see $WORK/system-root.log)"; tail -5 "$WORK/system-root.log"; fi
+fi
 # CoreFoundation of our own (github.com/pearOS-bsd/CoreFoundation), on the Mac paths, with the header trees dyld's build made.  NOT used by the system (the
 # Mac programs load Apple's from the shared cache): installed under /usr/local/lib/pearos-cf with its check, run by hand:  /usr/local/lib/pearos-cf/cfcheck /usr/local/lib/pearos-cf/CoreFoundation
 CF_DIR=$(pear_repo CoreFoundation "$COREFOUNDATION_DIR") || CF_DIR=""
