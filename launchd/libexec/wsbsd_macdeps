@@ -55,7 +55,7 @@ mdlog()
 hide_elf()
 {
 	mkdir -p "$2"
-	find "$1/Frameworks" "$1/PrivateFrameworks" -type f -perm -u+x 2>/dev/null | while read -r e; do
+	find "$1/Frameworks" "$1/PrivateFrameworks" -type f -perm -u+x ! -path '*/Resources/*' 2>/dev/null | while read -r e; do
 		if [ "$(head -c4 "$e" | tail -c3)" = ELF ]; then mv -f "$e" "$2/"; fi
 	done
 	return 0

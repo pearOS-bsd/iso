@@ -6,10 +6,13 @@ set -e
 H="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 F=$T/sl/Frameworks/Foundation.framework/Versions/C; P=$T/sl/PrivateFrameworks/SkyLight.framework; mkdir -p "$F" "$P"
 printf '\177ELF....' > "$F/Foundation"; printf '\317\372\355\376....' > "$P/Mach"; printf '\177ELF....' > "$P/SkyLight"; chmod +x "$F/Foundation" "$P/Mach" "$P/SkyLight"; ln -s Mach "$P/Link"
+# an ELF program under Resources is no stand-in: components.json puts pearOS' WindowServer at the Mac's path
+mkdir -p "$P/Versions/A/Resources"; printf '\177ELF....' > "$P/Versions/A/Resources/WindowServer"; chmod +x "$P/Versions/A/Resources/WindowServer"
 eval "$(sed -n '/^hide_elf()$/,/^}$/p' "$H/launchd/libexec/wsbsd_macdeps")"
 hide_elf "$T/sl" "$T/elf"
 [ ! -e "$F/Foundation" ] && [ ! -e "$P/SkyLight" ] && [ -f "$T/elf/Foundation" ] && [ -f "$T/elf/SkyLight" ] || { echo "FAIL: ELF stand-ins were not moved"; exit 1; }
 [ -f "$P/Mach" ] && [ -L "$P/Link" ] || { echo "FAIL: a Mach-O file or a link was moved"; exit 1; }
+[ -f "$P/Versions/A/Resources/WindowServer" ] || { echo "FAIL: WindowServer left the framework's Resources"; exit 1; }
 grep -q '^wsbsd_runtime="own"' "$H/launchd/pearos.conf"
 grep -qF ': ${wsbsd_runtime:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -q '^wsbsd_libxpc="own"' "$H/launchd/pearos.conf"
