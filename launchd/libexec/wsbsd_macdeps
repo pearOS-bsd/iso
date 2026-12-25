@@ -61,6 +61,13 @@ hide_elf()
 	return 0
 }
 
+# wsbsd_swift="mac": the Swift libraries of pearOS (listed by the image build) leave the given folder, and dyld takes the shared cache's again
+swift_runtime_off()
+{
+	[ -f "$1" ] || return 0
+	while read -r n; do rm -f "$2/$n"; done < "$1"
+}
+
 wsbsd_macdeps_start()
 {
 	MD_T0=$(date +%s); mdlog start
@@ -75,6 +82,7 @@ wsbsd_macdeps_start()
 	cp -a /System/Library/. /tmp/big/sl/ && cp -a /usr/lib/. /tmp/big/ul/ || return 0
 	mdlog copied
 	ln -sf /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld /tmp/big/sl/dyld
+	case "$wsbsd_swift" in [Mm][Aa][Cc]) swift_runtime_off /usr/share/pearos/swift-installed.txt /tmp/big/ul/swift ;; esac
 	install -m 755 /System/Volumes/dyld /tmp/big/ul/dyld
 	[ -f /System/Volumes/usr/lib/libobjc-trampolines.dylib ] && install -m 644 /System/Volumes/usr/lib/libobjc-trampolines.dylib /tmp/big/ul/	# libobjc dlopens it (not in the cache): every AppKit program (ControlCenter, the Dock, Spotlight) aborts without it
 	[ -f /System/Volumes/pboard ] && install -m 755 /System/Volumes/pboard /tmp/big/pboard		# the Mac's pasteboard server (macdeps/system-resources.sh): wsbsd_macstack starts it as the job com.apple.pboard instead of lsd-stub's one-answer stand-in
@@ -179,7 +187,7 @@ wsbsd_macdeps_start()
 	# wsbsd_runtime="own": boot/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
-	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; }; then
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; }; then
 		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
 	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
@@ -233,6 +241,12 @@ wsbsd_macdeps_start()
 		if DYLD_LIBRARY_PATH=$XP${CL:+:$CL} timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/xpccheck.log 2>&1; then CL=$XP${CL:+:$CL}
 		else echo "wsbsd_macdeps: the check with pearOS' libxpc failed (/var/log/xpccheck.log): using the cache's"; fi
 	fi
+	# wsbsd_swift="own": pearOS' Swift libraries are files of /usr/lib/swift; dyld looks at them before the cache only when a DYLD_ path variable is set
+	SW=/usr/lib/swift
+	if [ "$wsbsd_swift" = own ] && [ -f $SW/libswiftCore.dylib ]; then
+		if DYLD_LIBRARY_PATH=$SW${CL:+:$CL} timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/swiftcheck.log 2>&1; then CL=$SW${CL:+:$CL}
+		else echo "wsbsd_macdeps: the check with pearOS' Swift libraries failed (/var/log/swiftcheck.log): using the cache's"; swift_runtime_off /usr/share/pearos/swift-installed.txt /usr/lib/swift; fi
+	fi
 	echo "$CL" > /tmp/big/dyld-library-path
 	mdlog done
 	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
@@ -243,6 +257,7 @@ wsbsd_macdeps_start()
 : ${wsbsd_featureflags:=AUTO}
 : ${wsbsd_fonts:=mac}
 : ${wsbsd_runtime:=own}
+: ${wsbsd_swift:=own}
 : ${wsbsd_libxpc:=own}
 : ${wsbsd_cachelibs:=own}
 boot_run "$@"

@@ -36,7 +36,7 @@ jobs:
       - name: the font switch of the boot script
         run: sh test/fonts.sh
       - name: The switch for the runtime libraries of pearOS (libobjc, libdispatch, libc++)
-        run: sh test/runtime-switch.sh
+        run: sh test/runtime-switch.sh && sh test/swift-runtime.sh
       - name: The links to the files of the cache disk
         run: sh test/macdeps-links.sh && sh test/macdeps-plist.sh
       - name: A slow or failing GL window server still leaves a picture on the screen

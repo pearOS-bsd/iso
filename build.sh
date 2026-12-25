@@ -790,6 +790,13 @@ case "$FEATUREFLAGS" in
 	mac) ;;
 	*) echo "FEATUREFLAGS must be own or mac"; exit 1 ;;
 esac
+# SWIFT=own (the default): pearOS' Swift runtime libraries (pearOS-bsd/swift-runtime) in /usr/lib/swift, where dyld takes them over the shared cache's;
+# pearos.conf wsbsd_swift="mac" removes them again from the boot's copy of /usr/lib.  SWIFT=mac: not in the image.
+case "${SWIFT:-own}" in
+	mac) ;;
+	own) sh "$HERE/tools/swift-runtime.sh" "$ROOT" "$WORK" || { echo "swift runtime failed"; exit 1; } ;;
+	*) echo "SWIFT must be own or mac"; exit 1 ;;
+esac
 # CACHE_LIBS=own: the open-source libraries of the dyld cache built by pearOS (thirdparty/cache-libs, release cache-libs) go to /usr/local/lib/pear-cache-libs; pearos.conf
 # wsbsd_cachelibs="own" (the default) makes the Mac programs of the desktop load them instead of the cache's (DYLD_LIBRARY_PATH).  CACHE_LIBS=mac: not in the image.
 # CACHE_LIBS_TARBALL=<file> uses a local copy of cache-libs-x86_64.tar.gz.  The libraries that still lack some of Apple's exports (sqlite3, mecab) are left out.
