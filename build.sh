@@ -426,6 +426,13 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$LSYS_
 		install -m 644 "$CFW/SystemConfiguration/configd/launchd/com.apple.configd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "configd built"
 	else echo "NOTE: configd did not build (see $WORK/configd.log): a stand-in takes its place"; tail -5 "$WORK/configd.log"; fi
 else echo "NOTE: configd not built (needs dyld's build, IOKit, libsystem and SystemConfiguration)"; fi
+# /etc/pam.d is the Mac's (Security/install.sh writes it for the Mach-O programs).  A base whose libpam reads FreeBSD's stacks in a folder of their own (base
+# patches/0006) gets them there; an older base leaves them where its libpam looks.
+if grep -qa /usr/libexec/pearos/bsd/etc/pam.d/ "$ROOT/usr/lib/libpam.so.6"; then
+	B="$ROOT/usr/libexec/pearos/bsd/etc/pam.d"; install -d "$B"
+	for d in etc private/etc; do for f in "$ROOT/$d/pam.d"/*; do [ -f "$f" ] || continue; [ -f "$B/${f##*/}" ] || cp -p "$f" "$B/"; rm "$f"; done; done
+	[ -f "$B/sshd" ] && [ -f "$B/system" ] && [ -f "$B/su" ] || { echo "image check failed: FreeBSD's PAM stacks"; exit 1; }
+fi
 # The Security repository (github.com/pearOS-bsd/Security: Apple's trust and keychain daemons, upstream/apple-Security, built unmodified) gives three programs, each with its
 # launchd job in /usr/libexec/pearos/jobs, which wsbsd_macstack loads into the launchd of d (the Mach Security.framework asks for the services by name):
 #   trustd     /usr/libexec/trustd   com.apple.trustd, com.apple.trustd.agent   the system anchors in /System/Library/Security/Certificates.bundle
@@ -446,6 +453,8 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 		env $SECENV sh "$SEC_DIR/build-authd.sh" "$WORK/sec-out" >"$WORK/authd.log" 2>&1 && [ -x "$WORK/sec-out/authd" ] && echo "authd built" || { echo "NOTE: authd did not build (see $WORK/authd.log): Authorization* calls fail (no com.apple.authd)"; tail -5 "$WORK/authd.log"; }
 		# the password check of authd: Apple's pam_opendirectory and pam_permit (/usr/lib/pam), which ask opendirectoryd (authorizationhost is built by build-authd.sh)
 		env $SECENV sh "$SEC_DIR/build-pam.sh" "$WORK/sec-out" >"$WORK/pam.log" 2>&1 && [ -f "$WORK/sec-out/pam_opendirectory.so.2" ] && echo "pam_opendirectory built" || { echo "NOTE: pam_opendirectory did not build (see $WORK/pam.log): no password is accepted by authd"; tail -5 "$WORK/pam.log"; }
+		# the same modules once more for the system root, which has no Foundation.framework (installed by tools/system-root-login.sh below)
+		rm -rf "$WORK/sec-root"; mkdir -p "$WORK/sec-root" && cp -R "$WORK/sec-out/hdr" "$WORK/sec-out/fw" "$WORK/sec-root/" && env $SECENV NOFOUNDATION=1 sh "$SEC_DIR/build-pam.sh" "$WORK/sec-root" >"$WORK/pam-root.log" 2>&1 || { echo "NOTE: the PAM modules of the system root did not build (see $WORK/pam-root.log): no su there"; rm -rf "$WORK/sec-root"; tail -5 "$WORK/pam-root.log"; }
 		env $SECENV SYSTEM=1 sh "$SEC_DIR/build-secd.sh" "$WORK/sec-out" >"$WORK/secd-system.log" 2>&1 && [ -x "$WORK/sec-out/securityd_system" ] && echo "securityd_system built" || { echo "NOTE: securityd_system did not build (see $WORK/secd-system.log): the system keychain has no daemon"; tail -5 "$WORK/secd-system.log"; }
 		# the keychain stasher agent (/usr/libexec/KeychainStasher) and Apple's client side for securityd (sec-out/stasher-iface.o, linked by securityd/build.sh when it is there)
 		env $SECENV sh "$SEC_DIR/build-stasher.sh" "$WORK/sec-out" >"$WORK/stasher.log" 2>&1 && [ -x "$WORK/sec-out/KeychainStasher" ] && echo "KeychainStasher built" || { echo "NOTE: the keychain stasher did not build (see $WORK/stasher.log): securityd answers -36 for the stash calls"; tail -5 "$WORK/stasher.log"; }
@@ -652,8 +661,19 @@ Source: https://github.com/pearOS-bsd/metal2vulkan (branch pearos); the exact so
 ' > "$L/SOURCE"
 	(cd "$M2V_DIR" && tar --exclude=./target --exclude=./.git -cJf "$OUT/pear-metal-helper-source.tar.xz" .) && echo "pear-metal-helper source: $OUT/pear-metal-helper-source.tar.xz"
 fi
-# APPLE_CMDS=DIR (default: unset, the FreeBSD commands only): the tree made on macOS by github.com/pearOS-bsd/cmds (tools/stage.py: DIR/root and DIR/root.list).
-# Installed beside FreeBSD's commands, never over them (the boot uses FreeBSD's); boot/wsbsd_applecmds puts them first in the PATH of login shells once Mach-O runs.
+# Apple's commands, made on macOS by github.com/pearOS-bsd/cmds (tools/stage.py: root/ and root.list): by default the release apple-cmds of that repository.
+# APPLE_CMDS=DIR uses a tree of one's own, APPLE_CMDS_TARBALL=<file> a local copy of apple-cmds.tar.gz, APPLE_CMDS=none leaves them out.
+# Installed beside FreeBSD's commands, never over them (the boot uses FreeBSD's).  Only with APPLE_CMDS=DIR does boot/wsbsd_applecmds put them first in the PATH
+# of login shells; with the release's tree it stays off (pearos.conf below).  su and id also go into the system root, with the Mac's PAM.
+APPLE_CMDS_PATH=yes
+case "${APPLE_CMDS:-release}" in
+none) APPLE_CMDS="" ;;
+release)
+	APPLE_CMDS_PATH=no; act="${APPLE_CMDS_TARBALL:-$WORK/apple-cmds.tar.gz}"
+	if [ -f "$act" ] || curl -fsSL --retry 3 -o "$act" https://github.com/pearOS-bsd/cmds/releases/download/apple-cmds/apple-cmds.tar.gz; then
+		APPLE_CMDS="$WORK/apple-cmds"; rm -rf "$APPLE_CMDS"; mkdir -p "$APPLE_CMDS"; tar -C "$APPLE_CMDS" -xzf "$act"
+	else echo "NOTE: apple-cmds could not be downloaded: this image has none of Apple's commands and no su in the system root"; rm -f "$act"; APPLE_CMDS=""; fi ;;
+esac
 if [ -n "$APPLE_CMDS" ]; then
 	[ -x "$APPLE_CMDS/root/bin/ls" ] && [ -f "$APPLE_CMDS/root.list" ] || { echo "APPLE_CMDS=$APPLE_CMDS is not a tree of cmds' stage.py (root/, root.list)"; exit 1; }
 	install -d "$ROOT/usr/libexec/pearos/apple-cmds" "$ROOT/usr/share/doc/pearos"
@@ -661,6 +681,10 @@ if [ -n "$APPLE_CMDS" ]; then
 	install -m 644 "$APPLE_CMDS/root.list" "$ROOT/usr/share/doc/pearos/apple-cmds.list"
 	[ -f "$APPLE_CMDS/COPYING.bash" ] || { echo "APPLE_CMDS: the licence of bash (COPYING.bash) is missing"; exit 1; }	# bash is GPL
 	{ echo "bash (/bin/bash, /bin/sh) is under the GNU GPL; source: https://github.com/pearOS-bsd/cmds (upstream/bash)"; cat "$APPLE_CMDS/COPYING.bash"; } > "$ROOT/usr/share/doc/pearos/BASH-LICENSE.txt"
+	S="$ROOT/usr/share/pearos/system-root"
+	if [ -x "$S/System/Library/Frameworks/OpenDirectory.framework/OpenDirectory" ] && [ -f "$WORK/sec-root/pam_opendirectory.so.2" ] && [ -x "$APPLE_CMDS/root/usr/bin/su" ]; then
+		sh "$HERE/tools/system-root-login.sh" "$S" "$APPLE_CMDS/root" "$WORK/sec-root" "$SEC_DIR" || { echo "image check failed: su and PAM of the system root"; exit 1; }
+	else echo "NOTE: no su in the system root (needs its OpenDirectory.framework, the PAM modules and su of cmds)"; fi
 fi
 # the rescue watchdog (docs/development/RESCUE.md): base system only, needs no cache disk; the same file is the command pearos-rescue (trigger | status | logs)
 install -d "$ROOT/usr/sbin"
@@ -668,6 +692,7 @@ install -d "$ROOT/usr/sbin"
 # The loader starts it (init_path, overlay/boot/loader.conf); FreeBSD's rc(8) is taken out below (launchd/no-rc.sh).
 [ -d "$D_DIR/darwin/launchd/pid1" ] && make -C "$D_DIR/darwin/launchd/pid1" clean launchd >"$WORK/pid1.log" 2>&1 || { echo "launchd (process 1) did not build"; tail -20 "$WORK/pid1.log"; exit 1; }
 sh "$HERE/launchd/install.sh" "$ROOT" "$D_DIR/darwin/launchd/pid1/launchd" || { echo "launchd files not installed"; exit 1; }
+[ "$APPLE_CMDS_PATH" = yes ] || for f in "$ROOT/etc/pearos.conf" "$ROOT/private/etc/pearos.conf"; do [ -f "$f" ] && [ ! -L "$f" ] && echo 'wsbsd_applecmds_enable="NO"	# the commands stay out of the PATH (APPLE_CMDS=DIR puts them there)' >> "$f"; done
 # no text login on the screen: the window server owns it (the serial console keeps its login)
 for d in etc private/etc; do sed -i '' -E 's/^(ttyv[0-9a-f]+[[:space:]].*[[:space:]])(onifexists|on)([[:space:]]|$)/\1off\3/' "$ROOT/$d/ttys"; done
 # the shell of root and of the Terminal: zsh, the default shell of macOS (/bin/zsh), with /etc/zprofile and /etc/zshrc taken from the author's Mac configuration, minus what is Mac-only
