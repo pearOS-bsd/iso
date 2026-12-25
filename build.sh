@@ -780,6 +780,9 @@ python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" "$WORK/apps-loop/
 # the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)
 [ "$ARCH" = amd64 ] && install -d "$ROOT/System/Library/CoreServices" && install -m 444 "$ROOT/boot/loader.efi" "$ROOT/System/Library/CoreServices/boot.efi"
 
+# ROOT_ONLY=1: stop at the finished root tree ($WORK/root), no EFI partition and no ISO (to boot the tree from a UFS disk in a VM)
+if [ -n "$ROOT_ONLY" ]; then echo "ROOT_ONLY: the root tree is $ROOT"; exit 0; fi
+
 echo "== 6. the EFI system partition: Ploader first, FreeBSD's loader behind it"
 ESP="$WORK/esp"; rm -rf "$ESP"; mkdir -p "$ESP/EFI/BOOT" "$ESP/EFI/freebsd" "$ESP/EFI/ploader"
 if [ -n "$PLOADER_DIR" ] && [ -f "$PLOADER_DIR/$PLNAME" ]; then
