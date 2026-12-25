@@ -25,7 +25,8 @@ for f in "$X"/usr/lib/swift/*.dylib; do
 	else
 		rm -f "$ROOT/usr/lib/swift/$n"
 		install -m 755 "$f" "$ROOT/usr/lib/swift/$n"
-		echo "$n" >> "$ROOT/usr/share/pearos/swift-installed.txt"
+		# the shared cache has no libswiftRemoteMirror (on a Mac it is a file only): ours stays with wsbsd_swift="mac" too
+		[ "$n" = libswiftRemoteMirror.dylib ] || echo "$n" >> "$ROOT/usr/share/pearos/swift-installed.txt"
 	fi
 done
 echo "swift runtime: $(wc -l < "$ROOT/usr/share/pearos/swift-installed.txt" | tr -d ' ') libraries in /usr/lib/swift, aside: $(ls "$ROOT/usr/local/lib/pear-swift" | tr '\n' ' ')"
