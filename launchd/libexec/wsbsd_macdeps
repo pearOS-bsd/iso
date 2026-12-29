@@ -38,10 +38,14 @@ fix_app_icons()
 
 # mac_fonts SRC DST MODE: the image carries the fonts of pearOS at Apple's file and PostScript names (pearOS-bsd/fonts, build.sh FONTS=own).  MODE mac (the default): the Mac's fonts of the
 # cache disk (macdeps/fonts.sh) are copied over them, file by file, so where the disk has Apple's font that one is used.  MODE own: nothing is copied, every name shows the fonts of pearOS
-# (to compare the two: wsbsd_fonts="own" in /etc/pearos.conf).  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
+# (to compare the two: wsbsd_fonts="own" in /etc/pearos.conf).  Some of our files are links to one collection (the CJK names): a link whose file the disk has is
+# removed first, else cp would write through it into the shared file.  -R: Fonts/Supplemental/ (Charter.ttc: CoreText's font registry names /System/Library/Fonts/Supplemental/Charter.ttc)
 mac_fonts()
 {
-	[ "$3" != own ] && [ -d "$1" ] && cp -R "$1"/* "$2"/ 2>/dev/null
+	if [ "$3" != own ] && [ -d "$1" ]; then
+		find "$2" -type l | while read -r l; do [ -e "$1/${l#"$2"/}" ] && rm -f "$l"; done
+		cp -R "$1"/* "$2"/ 2>/dev/null
+	fi
 	return 0
 }
 

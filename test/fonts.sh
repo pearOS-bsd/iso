@@ -11,6 +11,10 @@ for mode in mac own; do
 	[ "$(cat "$T/img/SFNS.ttf")" = $want ] || { echo "FAIL $mode: SFNS.ttf"; bad=1; }
 	[ "$(cat "$T/img/Menlo.ttc")" = pear ] || { echo "FAIL $mode: a font the disk does not have was lost"; bad=1; }
 done
+# a link (the CJK names share one file): the disk's font takes the link's place, the shared file stays; a link the disk has no file for stays
+echo cjk > "$T/shared"; rm -rf "$T/img"; mkdir -p "$T/img"; ln -s ../shared "$T/img/SFNS.ttf"; ln -s ../shared "$T/img/Gothic.ttc"
+mac_fonts "$T/mac" "$T/img" mac
+[ "$(cat "$T/img/SFNS.ttf")" = apple ] && [ "$(cat "$T/shared")" = cjk ] && [ -L "$T/img/Gothic.ttc" ] || { echo "FAIL: a linked font"; bad=1; }
 mac_fonts "$T/nothing" "$T/img" mac || { echo "FAIL: a disk without Fonts"; bad=1; }
 grep -q 'mac_fonts /System/Volumes/Fonts /tmp/big/sl/Fonts' "$H/launchd/libexec/wsbsd_macdeps" || { echo "FAIL: the boot script does not call mac_fonts"; bad=1; }
 [ $bad = 0 ] && echo "font switch: ok"
