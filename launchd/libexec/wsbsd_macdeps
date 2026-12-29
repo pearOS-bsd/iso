@@ -65,6 +65,37 @@ hide_elf()
 	return 0
 }
 
+# input_methods SRC DST: what the text input services of the Mac need from the disk (SRC = its System/Library) in the copy of /System/Library (DST) (docs development/INPUT-METHODS.md;
+# test/input-methods.sh).  TIS lists input methods only from the system cache IntlDataCache.  The programs of the jobs of d/darwin/inputmethodkit are copied, not linked: launchd of d refuses
+# some programs behind a link into the disk, and TextInputSwitcher.app is a CoreServices bundle of which only the resources are copied.  HIToolbox takes the modern IMK client path only when
+# the plist of the IMK launch agent exists as a file; ours is a stub (no RunAtLoad, KeepAlive or MachServices), because the session launchd loads that folder and the Mac's own file would
+# start a second agent there that takes the Mach services away from the job of the stack's launchd.
+input_methods()
+{
+	[ -f "$1/Caches/com.apple.IntlDataCache.le" ] || return 0
+	mkdir -p "$2/Caches" "$2/LaunchAgents"
+	cp "$1"/Caches/com.apple.IntlDataCache.le* "$2/Caches/"
+	for p in Frameworks/InputMethodKit.framework/Versions/A/Resources/imklaunchagent CoreServices/TextInputSwitcher.app/Contents/MacOS/TextInputSwitcher \
+		Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/XPCServices/com.apple.hiservices-xpcservice.xpc/Contents/MacOS/com.apple.hiservices-xpcservice \
+		PrivateFrameworks/TextInputUIMacHelper.framework/Versions/A/XPCServices/CursorUIViewService.xpc/Contents/MacOS/CursorUIViewService \
+		PrivateFrameworks/SafariPlatformSupport.framework/Versions/A/XPCServices/com.apple.SafariPlatformSupport.Helper.xpc/Contents/MacOS/com.apple.SafariPlatformSupport.Helper; do
+		[ -f "$1/$p" ] || continue
+		mkdir -p "$2/${p%/*}" && rm -f "$2/$p" && cp "$1/$p" "$2/$p" && chmod 755 "$2/$p"
+	done
+	rm -f "$2/LaunchAgents/com.apple.imklaunchagent.plist"
+	cat > "$2/LaunchAgents/com.apple.imklaunchagent.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.apple.imklaunchagent</string>
+	<key>Program</key>
+	<string>/System/Library/Frameworks/InputMethodKit.framework/Resources/imklaunchagent</string>
+</dict>
+</plist>
+PLIST
+}
+
 # wsbsd_swift="mac": the Swift libraries of pearOS (listed by the image build) leave the given folder, and dyld takes the shared cache's again
 swift_runtime_off()
 {
@@ -165,6 +196,7 @@ wsbsd_macdeps_start()
 		cp "$b"/Contents/Resources/* "$t/Contents/Resources/" 2>/dev/null
 		grep -q CFBundleExecutable "$t/Contents/Info.plist" 2>/dev/null || cp "$b/Contents/Info.plist" "$t/Contents/Info.plist"
 	done
+	input_methods /System/Volumes/System/Library /tmp/big/sl
 	# umbrella frameworks as on a Mac: Foo.framework/Frameworks is a LINK to Versions/<V>/Frameworks (the image carries copies, it has no links).  dyld resolves a dlopen() path in the file system
 	# before it asks the shared cache, so with a copy there the alias path leads nowhere: CoreGraphics could not load ATS' libFontRegistry and drew no text of a PDF with fonts not embedded.
 	# A sub-framework with an empty Versions directory (ATS: its files are Apple's and are in the cache) gets Versions/A for the same reason.
