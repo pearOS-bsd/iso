@@ -27,6 +27,9 @@ F=$W/swiftui/SwiftUI.framework/Versions/A/SwiftUI
 D=$ROOT/usr/local/lib/pear-swiftui/SwiftUI.framework/Versions/A
 install -d "$D" "$ROOT/usr/local/share/licenses/swiftui"
 install -m 755 "$F" "$D/SwiftUI"
+# the class Apple's SwiftUICore (loaded for AppKit, e.g. for NSAlert) asks ours for
+G=${F%/SwiftUI}/libPearAppleGlue.dylib
+if [ -f "$G" ]; then install -m 755 "$G" "$D/libPearAppleGlue.dylib"; fi
 # the bundle's resources (Info.plist org.pearos.SwiftUI, materials, strings), at the two places CFBundle looks: the image keeps no links
 if [ -d "$W/swiftui/SwiftUI.framework/Versions/A/Resources" ]; then
 	for r in "$D/Resources" "${D%/A}/Current/Resources"; do install -d "$r"; cp -R "$W/swiftui/SwiftUI.framework/Versions/A/Resources/." "$r/"; done
