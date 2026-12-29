@@ -31,4 +31,7 @@ grep -qF '> /tmp/big/dyld-framework-path' "$H/launchd/libexec/wsbsd_macdeps"
 for s in wsbsd_launchd wsbsd_macstack macdesktop; do
 	grep -qF 'cat /tmp/big/dyld-framework-path' "$H/launchd/libexec/$s"; grep -qF 'export DYLD_FRAMEWORK_PATH' "$H/launchd/libexec/$s"
 done
+grep -q '^wsbsd_systemconfiguration="own"' "$H/launchd/pearos.conf"
+grep -qF ': ${wsbsd_systemconfiguration:=own}' "$H/launchd/libexec/wsbsd_macdeps"
+grep -qF 'own_framework /usr/local/lib/pear-systemconfiguration SystemConfiguration' "$H/launchd/libexec/wsbsd_macdeps"
 echo ok

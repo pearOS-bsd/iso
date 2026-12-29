@@ -426,6 +426,14 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$LSYS_
 		install -m 644 "$CFW/SystemConfiguration/configd/launchd/com.apple.configd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "configd built"
 	else echo "NOTE: configd did not build (see $WORK/configd.log): a stand-in takes its place"; tail -5 "$WORK/configd.log"; fi
 else echo "NOTE: configd not built (needs dyld's build, IOKit, libsystem and SystemConfiguration)"; fi
+# pearOS' own SystemConfiguration.framework (SystemConfiguration/framework: Apple's configd source), in /usr/local/lib/pear-systemconfiguration: wsbsd_systemconfiguration="own" in
+# pearos.conf makes the desktop use it (boot/wsbsd_macdeps).  Only a complete one goes in (every name the Mac's framework exports).
+if [ -d "$WORK/cfgw/SystemConfiguration/framework" ]; then
+	rm -rf "$WORK/scfw-out"
+	if IOKIT="$IOKIT_DIR" SDK_WORK="$WORK/oss" sh "$WORK/cfgw/SystemConfiguration/framework/build.sh" "$WORK/scfw-out" >"$WORK/scfw.log" 2>&1 && [ -d "$WORK/scfw-out/SystemConfiguration.framework" ] && [ ! -s "$WORK/scfw-out/missing.txt" ]; then
+		install -d "$ROOT/usr/local/lib/pear-systemconfiguration"; cp -R "$WORK/scfw-out/SystemConfiguration.framework" "$ROOT/usr/local/lib/pear-systemconfiguration/"; echo "SystemConfiguration.framework built"
+	else echo "NOTE: pearOS' SystemConfiguration.framework did not build (see $WORK/scfw.log): the Mac's is used"; tail -5 "$WORK/scfw.log"; fi
+fi
 # /etc/pam.d is the Mac's (Security/install.sh writes it for the Mach-O programs).  A base whose libpam reads FreeBSD's stacks in a folder of their own (base
 # patches/0006) gets them there; an older base leaves them where its libpam looks.
 if grep -qa /usr/libexec/pearos/bsd/etc/pam.d/ "$ROOT/usr/lib/libpam.so.6"; then
