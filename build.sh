@@ -394,6 +394,15 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/t
 		install -d "$ROOT/usr/local/lib/pearos-cf"; install -m 755 "$WORK/cf-out/CoreFoundation" "$WORK/cf-out/cfcheck" "$ROOT/usr/local/lib/pearos-cf/"; echo "CoreFoundation built"
 	else echo "NOTE: CoreFoundation did not build (see $WORK/cf.log)"; tail -5 "$WORK/cf.log"; fi
 else echo "NOTE: CoreFoundation not built (needs dyld's build and the CoreFoundation repository)"; fi
+# The same CoreFoundation in the form that runs under Apple's Foundation, on the framework path: wsbsd_corefoundation="own" in pearos.conf makes the desktop and the daemons use it (boot/wsbsd_macdeps)
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CF_DIR" ] && [ -f "$CF_DIR/tools/build.py" ]; then
+	if CC=/usr/local/llvm21/bin/clang python3 "$CF_DIR/tools/build.py" "$WORK/cf-framework" --apple-branches --work "$WORK/oss" --cflag -DPEAR_APPLE_FOUNDATION >"$WORK/cf-framework.log" 2>&1 \
+		&& [ -x "$WORK/cf-framework/CoreFoundation" ] && ! grep -q '^FAILED' "$WORK/cf-framework.log"; then
+		F="$ROOT/usr/local/lib/pear-corefoundation/CoreFoundation.framework"; install -d "$F/Versions/A"; install -m 755 "$WORK/cf-framework/CoreFoundation" "$F/Versions/A/CoreFoundation"
+		[ -d "$WORK/cf-framework/Resources" ] && cp -R "$WORK/cf-framework/Resources" "$F/Versions/A/Resources" && ln -sfn Versions/Current/Resources "$F/Resources"
+		ln -sfn A "$F/Versions/Current"; ln -sfn Versions/Current/CoreFoundation "$F/CoreFoundation"; echo "CoreFoundation.framework built"
+	else echo "NOTE: pearOS' CoreFoundation.framework did not build (see $WORK/cf-framework.log): the Mac's is used"; tail -5 "$WORK/cf-framework.log"; fi
+fi
 # The launchd of pearOS (a Mach-O program from d/darwin/launchd, built with clang and ld64.lld: the llvm package on the build machine): it serves the bootstrap port and the service
 # the stand-in for the HID event system (github.com/pearOS-bsd/IOKit hid-stub): without a server every titled AppKit window of a Mac program waits for ever
 if IOKIT_DIR=$(pear_repo IOKit "$IOKIT_DIR") && sh "$IOKIT_DIR/hid-stub/build.sh" "$WORK/hid-out" >"$WORK/hid.log" 2>&1; then
