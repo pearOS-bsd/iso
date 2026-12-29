@@ -648,6 +648,17 @@ if [ -f "$LS_DIR/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwin
 		[ -x "$WORK/ls-out/launchservicesd" ] && install -m 755 "$WORK/ls-out/launchservicesd" "$ROOT/usr/libexec/pearos/launchservicesd" && echo "launchservicesd built"	# com.apple.coreservices.launchservicesd (its job plist is among launchd/*.plist; lsd-stub leaves the name to it)
 	else echo "NOTE: lsd did not build (see $WORK/ls.log)"; tail -5 "$WORK/ls.log"; fi
 fi
+# pearOS' own LaunchServices.framework (github.com/pearOS-bsd/CoreServices), installed aside in /usr/local/lib/pear-coreservices: it has
+# only the UTType C API and the kUT constants so far, so nothing loads it in place of the Mac's (as with pear-security, a switch comes
+# when no imported name is missing)
+CS_DIR=$(pear_repo CoreServices "$CORESERVICES_DIR") || CS_DIR=""
+if [ -f "$CS_DIR/LaunchServices/build.sh" ] && [ -d "$WORK/oss/sdk" ]; then
+	if SDK_WORK="$WORK/oss" sh "$CS_DIR/LaunchServices/build.sh" "$WORK/cs-out" >"$WORK/cs.log" 2>&1 && [ -f "$WORK/cs-out/LaunchServices" ]; then
+		F="$ROOT/usr/local/lib/pear-coreservices/LaunchServices.framework/Versions/A"; install -d "$F"; install -m 755 "$WORK/cs-out/LaunchServices" "$F/LaunchServices"
+		install -d "$ROOT/usr/local/share/licenses/pear-coreservices" && install -m 644 "$CS_DIR/LICENSE" "$CS_DIR/NOTICE" "$ROOT/usr/local/share/licenses/pear-coreservices/"
+		echo "LaunchServices.framework built (aside)"
+	else echo "NOTE: LaunchServices.framework did not build (see $WORK/cs.log)"; tail -5 "$WORK/cs.log"; fi
+fi
 # IconServices (github.com/pearOS-bsd/IconServices): iconservicesagent (com.apple.iconservices) and iconservicesd (com.apple.iconservices.store), wire-compatible with the Mac's; boot/wsbsd_macstack starts them with the stack
 if [ -f "$IS_DIR/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$WORK/darwinator" ]; then
 	ISW="$WORK/isw"; rm -rf "$ISW"; mkdir -p "$ISW"; put "$IS_DIR" "$ISW/IconServices"; ln -s "$WORK/darwinator" "$ISW/darwinator"
