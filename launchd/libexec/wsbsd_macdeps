@@ -187,7 +187,7 @@ wsbsd_macdeps_start()
 	# wsbsd_runtime="own": boot/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
-	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; }; then
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; } || { [ "$wsbsd_swiftui" = own ] && [ -d /usr/local/lib/pear-swiftui/SwiftUI.framework ]; }; then
 		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
 	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
@@ -248,6 +248,8 @@ wsbsd_macdeps_start()
 		else echo "wsbsd_macdeps: the check with pearOS' Swift libraries failed (/var/log/swiftcheck.log): using the cache's"; swift_runtime_off /usr/share/pearos/swift-installed.txt /usr/lib/swift; fi
 	fi
 	echo "$CL" > /tmp/big/dyld-library-path
+	# pearOS' dyld gives our SwiftUI to the programs it can serve unless this file exists (dyld repository, docs/SYSTEM-SWIFTUI.md); the Mac's dyld never does
+	case "$wsbsd_swiftui" in [Mm][Aa][Cc]) : > /var/run/pear-swiftui.off ;; *) rm -f /var/run/pear-swiftui.off ;; esac
 	mdlog done
 	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"
 }
@@ -258,6 +260,7 @@ wsbsd_macdeps_start()
 : ${wsbsd_fonts:=mac}
 : ${wsbsd_runtime:=own}
 : ${wsbsd_swift:=own}
+: ${wsbsd_swiftui:=own}
 : ${wsbsd_libxpc:=own}
 : ${wsbsd_cachelibs:=own}
 boot_run "$@"
