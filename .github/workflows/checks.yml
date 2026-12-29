@@ -37,6 +37,8 @@ jobs:
         run: sh test/fonts.sh
       - name: The switch for the runtime libraries of pearOS (libobjc, libdispatch, libc++)
         run: sh test/runtime-switch.sh && sh test/swift-runtime.sh && sh test/swiftui.sh
+      - name: OpenGL.framework/Resources is a link, as on a Mac (CGL finds its renderers)
+        run: sh test/opengl-resources.sh
       - name: The files of the input methods from the cache disk
         run: sh test/input-methods.sh
       - name: The links to the files of the cache disk

@@ -219,6 +219,13 @@ wsbsd_macdeps_start()
 			rm -rf "$u/Frameworks"; ln -s "Versions/${v##*/}/Frameworks" "$u/Frameworks"; break
 		done
 	done
+	# OpenGL.framework/Resources as on a Mac (a link to the version's Resources): CGL dlopens its renderers as Resources/GLEngine.bundle/GLEngine and Resources/GLRendererFloat.bundle/GLRendererFloat,
+	# which are in the shared cache under Versions/A only; with a real directory dyld finds neither, CGL has no renderer (error 10015) and Photos aborts ("failed to choose pixel format")
+	u=/tmp/big/sl/Frameworks/OpenGL.framework
+	if [ -d "$u/Versions/A/Resources" ] && [ -d "$u/Resources" ] && [ ! -L "$u/Resources" ]; then
+		cp -Rn "$u/Resources/." "$u/Versions/A/Resources/" 2>/dev/null
+		rm -rf "$u/Resources"; ln -s Versions/A/Resources "$u/Resources"
+	fi
 	for e in /tmp/big/sl/Frameworks/*.framework/Versions/*/Frameworks/*.framework/Versions; do
 		[ -d "$e" ] && [ -z "$(ls -A "$e")" ] && mkdir -p "$e/A/Resources"
 	done
