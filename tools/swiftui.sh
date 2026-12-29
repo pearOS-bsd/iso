@@ -27,5 +27,9 @@ F=$W/swiftui/SwiftUI.framework/Versions/A/SwiftUI
 D=$ROOT/usr/local/lib/pear-swiftui/SwiftUI.framework/Versions/A
 install -d "$D" "$ROOT/usr/local/share/licenses/swiftui"
 install -m 755 "$F" "$D/SwiftUI"
+# the bundle's resources (Info.plist org.pearos.SwiftUI, materials, strings), at the two places CFBundle looks: the image keeps no links
+if [ -d "$W/swiftui/SwiftUI.framework/Versions/A/Resources" ]; then
+	for r in "$D/Resources" "${D%/A}/Current/Resources"; do install -d "$r"; cp -R "$W/swiftui/SwiftUI.framework/Versions/A/Resources/." "$r/"; done
+fi
 cp "$W"/swiftui/licenses/* "$ROOT/usr/local/share/licenses/swiftui/"
 echo "swiftui: ours in /usr/local/lib/pear-swiftui ($(wc -c < "$D/SwiftUI" | tr -d ' ') bytes)"
