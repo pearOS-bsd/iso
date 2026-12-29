@@ -11,12 +11,15 @@ wsbsd_metal_start()
 {
 	[ -x $H ] || return 0
 	rm -f /var/run/pear-metal.sock
+	# AUTO (the default): not on a machine with little memory, where the helper on lavapipe (about 500 MB once a program draws with Metal) is too much; "YES" starts it anyway.
+	# Without the helper, or when it has no Vulkan device, the driver makes no device: MTLCreateSystemDefaultDevice answers nil and the programs draw on the CPU.
+	[ "${wsbsd_metal_enable}" = AUTO ] && [ "$(sysctl -n hw.physmem)" -lt 3758096384 ] && { echo "wsbsd_metal: less than 3.5 GB of memory: no Metal (wsbsd_metal_enable=YES overrides)"; return 0; }
 	mkdir -p /var/cache/pear-metal	# the shader cache ($XDG_CACHE_HOME/metal2vulkan; without it the helper looked in /.cache, read-only, and every device request failed)
-	env XDG_CACHE_HOME=/var/cache/pear-metal daemon -f -p $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
+	env XDG_CACHE_HOME=/var/cache/pear-metal daemon -f -r -R 2 -P $pidfile -o /var/log/pear-metal-helper.log $H /var/run/pear-metal.sock
 }
 wsbsd_metal_stop()
 {
 	[ -f $pidfile ] && kill "$(cat $pidfile)" 2>/dev/null; rm -f $pidfile /var/run/pear-metal.sock
 }
-: ${wsbsd_metal_enable:="YES"}
+: ${wsbsd_metal_enable:="AUTO"}
 boot_run "$@"
