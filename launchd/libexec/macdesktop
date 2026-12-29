@@ -14,6 +14,8 @@ macdesktop_start()
 	export WS_GLASS_GPU=${WS_GLASS_GPU:-0}
 	# the table of messages of the SkyLight that Mach programs use (the one of the Mac the cache comes from): macdesktop_opset="26" for macOS 26.x; unset = the newest table (27).  Without the right one the transactions of such a program (window level, order) are refused (code 1001) and its windows stay at level 0
 	[ -n "$macdesktop_opset" ] && export WSD_OPSET=$macdesktop_opset
+	# pearOS' Security.framework (wsbsd_security, boot/wsbsd_macdeps)
+	[ -s /tmp/big/dyld-framework-path ] && export DYLD_FRAMEWORK_PATH=$(cat /tmp/big/dyld-framework-path)
 	mkdir -p /var/run
 	# the image is read-only: the home of the session (preferences, GNUstep's caches and sockets) is memory
 	mount | grep -q ' /Users/Shared ' || mount -t tmpfs -o mode=1777 tmpfs /Users/Shared

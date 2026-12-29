@@ -191,7 +191,7 @@ wsbsd_macdeps_start()
 	# wsbsd_runtime="own": boot/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
-	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; } || { [ "$wsbsd_swiftui" = own ] && [ -d /usr/local/lib/pear-swiftui/SwiftUI.framework ]; }; then
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; } || { [ "$wsbsd_swiftui" = own ] && [ -d /usr/local/lib/pear-swiftui/SwiftUI.framework ]; } || { [ "$wsbsd_security" = own ] && [ -x /usr/local/lib/pear-security/Security.framework/Versions/A/Security ]; }; then
 		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
 	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
@@ -252,6 +252,15 @@ wsbsd_macdeps_start()
 		else echo "wsbsd_macdeps: the check with pearOS' Swift libraries failed (/var/log/swiftcheck.log): using the cache's"; swift_runtime_off /usr/share/pearos/swift-installed.txt /usr/lib/swift; fi
 	fi
 	echo "$CL" > /tmp/big/dyld-library-path
+	# wsbsd_security="own": pearOS' Security.framework in place of the cache's (Security/docs: framework/README.md).  A framework is replaced through DYLD_FRAMEWORK_PATH
+	# (DYLD_LIBRARY_PATH does not do it); the scripts that start the programs of the desktop export it from this file.  The check runs
+	# dyldcheck with it and wants ours among the loaded libraries (dyld takes the cache's without a word when the file is not a good one).
+	SEC=/usr/local/lib/pear-security; SECF=$SEC/Security.framework/Versions/A/Security
+	rm -f /tmp/big/dyld-framework-path
+	if [ "$wsbsd_security" = own ] && [ -x $SECF ]; then
+		if env ${CL:+DYLD_LIBRARY_PATH=$CL} DYLD_FRAMEWORK_PATH=$SEC DYLD_PRINT_LIBRARIES=1 timeout 20 /usr/libexec/pearos/dyldcheck >/var/log/securitycheck.log 2>&1 && grep -q "$SECF" /var/log/securitycheck.log; then echo $SEC > /tmp/big/dyld-framework-path
+		else echo "wsbsd_macdeps: the check with pearOS' Security.framework failed (/var/log/securitycheck.log): using the cache's"; fi
+	fi
 	# pearOS' dyld gives our SwiftUI to the programs it can serve unless this file exists (dyld repository, docs/SYSTEM-SWIFTUI.md); the Mac's dyld never does
 	case "$wsbsd_swiftui" in [Mm][Aa][Cc]) : > /var/run/pear-swiftui.off ;; *) rm -f /var/run/pear-swiftui.off ;; esac
 	mdlog done
@@ -267,4 +276,5 @@ wsbsd_macdeps_start()
 : ${wsbsd_swiftui:=own}
 : ${wsbsd_libxpc:=own}
 : ${wsbsd_cachelibs:=own}
+: ${wsbsd_security:=own}
 boot_run "$@"
