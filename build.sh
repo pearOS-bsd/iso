@@ -830,7 +830,7 @@ esac
 # On amd64, SWIFT=own is the default and installs the runtime in /usr/lib/swift. SWIFT=mac skips it and is the arm64 default.
 # pearos.conf wsbsd_swift="mac" removes the installed libraries from the boot's copy of /usr/lib.
 sh "$HERE/tools/swift-runtime.sh" "$ROOT" "$WORK" "$ARCH" || { echo "swift runtime failed"; exit 1; }
-# SWIFTUI=own (the amd64 default): our SwiftUI in /usr/local/lib/pear-swiftui, given by pearOS' dyld to the programs it can serve; wsbsd_swiftui="mac" turns it off.
+# SWIFTUI=own (the amd64 default): our SwiftUI in /usr/local/lib/pear-swiftui, the only SwiftUI of the image (pearOS' dyld gives it to every program); wsbsd_swiftui="mac" turns it off.
 sh "$HERE/tools/swiftui.sh" "$ROOT" "$WORK" "$ARCH" || { echo "swiftui failed"; exit 1; }
 # CACHE_LIBS=own: the open-source libraries of the dyld cache built by pearOS (thirdparty/cache-libs, release cache-libs) go to /usr/local/lib/pear-cache-libs; pearos.conf
 # wsbsd_cachelibs="own" (the default) makes the Mac programs of the desktop load them instead of the cache's (DYLD_LIBRARY_PATH).  CACHE_LIBS=mac: not in the image.

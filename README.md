@@ -46,4 +46,4 @@ The keychain daemons come from the same repository and the same build step (2026
 
 ## SwiftUI
 
-`tools/swiftui.sh` puts our SwiftUI (pearOS-bsd/SwiftUI, release `swiftui-framework`) in `/usr/local/lib/pear-swiftui`. pearOS' dyld gives it to a program, without any `DYLD_*` variable, when it defines every name the program imports from SwiftUI (dyld repository, `docs/SYSTEM-SWIFTUI.md`); other programs keep the shared cache's. `wsbsd_swiftui="mac"` in `pearos.conf` turns it off. Test: `sh test/swiftui.sh`.
+`tools/swiftui.sh` puts our SwiftUI (pearOS-bsd/SwiftUI, release `swiftui-framework`) in `/usr/local/lib/pear-swiftui`. pearOS' dyld gives it to every program, without any `DYLD_*` variable; a name it lacks is a missing symbol (dyld repository, `docs/SYSTEM-SWIFTUI.md`). `wsbsd_swiftui="mac"` in `pearos.conf` turns it off, to compare. Test: `sh test/swiftui.sh`.

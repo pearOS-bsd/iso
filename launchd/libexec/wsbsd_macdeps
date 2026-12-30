@@ -313,7 +313,7 @@ wsbsd_macdeps_start()
 	# wsbsd_corefoundation="own": CoreFoundation.framework of pearOS, the same way
 	[ "$wsbsd_corefoundation" = own ] && own_framework /usr/local/lib/pear-corefoundation CoreFoundation corefoundationcheck
 	[ -n "$FP" ] && echo "$FP" > /tmp/big/dyld-framework-path
-	# pearOS' dyld gives our SwiftUI to the programs it can serve unless this file exists (dyld repository, docs/SYSTEM-SWIFTUI.md); the Mac's dyld never does
+	# pearOS' dyld gives our SwiftUI to every program unless this file exists (dyld repository, docs/SYSTEM-SWIFTUI.md); the Mac's dyld never does
 	case "$wsbsd_swiftui" in [Mm][Aa][Cc]) : > /var/run/pear-swiftui.off ;; *) rm -f /var/run/pear-swiftui.off ;; esac
 	mdlog done
 	echo "wsbsd_macdeps: $USEDYLD dyld and the Mac's shared cache are in place"

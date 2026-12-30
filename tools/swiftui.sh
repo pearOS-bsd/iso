@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Our SwiftUI (pearOS-bsd/SwiftUI, release swiftui-framework) into the image root:
 #   sh tools/swiftui.sh ROOT WORK [ARCH]    SWIFTUI_TARBALL=<file> uses a local copy of swiftui-x86_64.tar.gz
-# It goes to /usr/local/lib/pear-swiftui, not to Apple's path: pearOS' dyld gives it to a program when it defines every name the program
-# imports from SwiftUI, without any DYLD_* variable; other programs keep the shared cache's (dyld repository, docs/SYSTEM-SWIFTUI.md).
+# It goes to /usr/local/lib/pear-swiftui, not to Apple's path: pearOS' dyld gives it to every program, without any DYLD_* variable;
+# a name ours lacks is a missing symbol (dyld repository, docs/SYSTEM-SWIFTUI.md).
 # boot/wsbsd_macdeps turns it off when pearos.conf wsbsd_swiftui="mac".
 set -e
 ROOT=$1; W=$2
