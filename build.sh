@@ -506,8 +506,9 @@ if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 else echo "NOTE: launchd not built (no ld64.lld or no darwin/launchd in the d repository)"; fi
 # The Mach side of the desktop for the programs of the Mac (d/darwin: notifyd, wsbridge = the front of the window server, carender-stub = the render server, lsd and service stand-ins; all Mach-O programs built with
 # clang + ld64.lld) and our Control Center (apps/controlcenter-cocoa, built the same way on the headers of the open SDK): boot/wsbsd_macstack starts them when the Mac's frameworks are there.  Not fatal when a piece does not build.
+CS_MD=$(pear_repo CoreServices "$CORESERVICES_DIR") || CS_MD=""   # mds is built with the md03 codec of Metadata.framework (CoreServices/Metadata/mdplist.h)
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin" ]; then
-	if SDK="$WORK/oss/sdk/usr/include" sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then	# SDK: the header tree of dyld's build (mdnsresponder)
+	if MDPLIST="$CS_MD/Metadata" SDK="$WORK/oss/sdk/usr/include" sh "$D_DIR/darwin/build.sh" "$WORK/darwin-out" >"$WORK/darwin.log" 2>&1; then	# SDK: the header tree of dyld's build (mdnsresponder)
 		install -d "$ROOT/usr/libexec/pearos"
 		for f in wsbridge/wsbridge notifyd/notifyd lsd-stub/out/lsd-stub carender-stub/out/carender-stub svc-stub/out/svc-stub tccd/out/tccd opendirectoryd/out/opendirectoryd distnoted/out/distnoted cfprefsd/out/cfprefsd runningboardd/out/runningboardd secinitd/out/secinitd containermanagerd/out/containermanagerd sysmond/out/sysmond; do [ -x "$WORK/darwin-out/$f" ] && install -m 755 "$WORK/darwin-out/$f" "$ROOT/usr/libexec/pearos/$(basename "$f")" || echo "NOTE: $f was not built"; done
 		# OpenDirectory.framework reads the arguments of every call from this file and sends nothing without it; ours has the calls opendirectoryd serves, the Mac's own file is kept when there
