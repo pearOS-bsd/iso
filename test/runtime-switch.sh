@@ -34,7 +34,7 @@ done
 grep -q '^wsbsd_systemconfiguration="own"' "$H/launchd/pearos.conf"
 grep -qF ': ${wsbsd_systemconfiguration:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF 'own_framework /usr/local/lib/pear-systemconfiguration SystemConfiguration' "$H/launchd/libexec/wsbsd_macdeps"
-grep -q '^wsbsd_corefoundation="mac"' "$H/launchd/pearos.conf"
-grep -qF ': ${wsbsd_corefoundation:=mac}' "$H/launchd/libexec/wsbsd_macdeps"
+grep -q '^wsbsd_corefoundation="own"' "$H/launchd/pearos.conf"
+grep -qF ': ${wsbsd_corefoundation:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF 'own_framework /usr/local/lib/pear-corefoundation CoreFoundation' "$H/launchd/libexec/wsbsd_macdeps"
 echo ok

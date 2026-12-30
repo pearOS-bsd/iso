@@ -330,5 +330,5 @@ wsbsd_macdeps_start()
 : ${wsbsd_cachelibs:=own}
 : ${wsbsd_security:=own}
 : ${wsbsd_systemconfiguration:=own}
-: ${wsbsd_corefoundation:=mac}
+: ${wsbsd_corefoundation:=own}
 boot_run "$@"
