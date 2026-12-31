@@ -10,9 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: The shell scripts parse
-        run: for f in build.sh licenses/audit.sh tools/runtime-libs.sh launchd/libexec/* launchd/install.sh launchd/no-rc.sh; do sh -n "$f" || exit 1; done
+        run: for f in build.sh licenses/audit.sh tools/runtime-libs.sh launchd/libexec/* test/periodic-jobs.sh launchd/install.sh launchd/no-rc.sh; do sh -n "$f" || exit 1; done
       - name: rc(8) is taken out of the image and a file that calls it stops the build
         run: sh test/no-rc.sh
+      - name: The periodic work is launchd jobs as on a Mac, no periodic(8)
+        run: sh test/periodic-jobs.sh
       - name: The keychain directories of the live medium are writable
         run: sh test/live-keychains.sh
       - name: The rescue watchdog
