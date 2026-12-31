@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# /usr/libexec/tmp_cleaner, run by the job com.apple.tmp_cleaner: what the one of macOS does.  A file in /tmp that was not read, written or changed for more
+# than 3 days is removed, then a directory that is empty and that old; the lock files and sockets' folders of X and the quota files stay.
+# /tmp/big is pearOS' own (the files of the Mac's cache disk in use), so it stays too.
+cd /tmp 2>/dev/null || exit 0
+days=3
+echo "Removing old temporary files:"
+set -f
+keep='! -path ./big ! -path ./big/*'
+for n in '.X*-lock' .X11-unix .ICE-unix .font-unix .XIM-unix quota.user quota.group; do keep="$keep ! -name $n"; done
+find -dx . -fstype local -type f -atime +$days -mtime +$days -ctime +$days $keep -delete -print
+find -dx . -fstype local ! -name . -type d -empty -mtime +$days ! -name '.vfs_rsrc_streams_*' $keep -delete -print

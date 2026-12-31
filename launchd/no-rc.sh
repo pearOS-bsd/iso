@@ -11,14 +11,17 @@ R="${1:?usage: no-rc.sh ROOT}"
 gone() { for p in "$@"; do [ -e "$R/$p" ] || [ -L "$R/$p" ] || continue; chflags -R noschg "$R/$p" 2>/dev/null || true; rm -rf "${R:?}/$p"; done; }
 for e in etc private/etc; do
 	[ -d "$R/$e" ] && [ ! -L "$R/$e" ] || continue
-	for p in rc rc.bsdextended rc.firewall rc.initdiskless rc.resume rc.shutdown rc.subr rc.suspend rc.d rc.conf rc.conf.local rc.conf.d rc.local rc.shutdown.local netstart network.subr pccard_ether defaults/rc.conf \
-		periodic/daily/310.accounting periodic/weekly/340.noid; do gone "$e/$p"; done
+	for p in rc rc.bsdextended rc.firewall rc.initdiskless rc.resume rc.shutdown rc.subr rc.suspend rc.d rc.conf rc.conf.local rc.conf.d rc.local rc.shutdown.local netstart network.subr pccard_ether defaults/rc.conf; do gone "$e/$p"; done
 done
 gone usr/local/etc/rc.d usr/local/etc/rc.conf.d usr/local/etc/rc.conf sbin/init rescue/init
 # the tools that write or run rc: service and sysrc, the installers and the updaters of a FreeBSD system (they would write /etc/rc* again)
 gone usr/sbin/service usr/sbin/sysrc usr/sbin/bsdconfig usr/sbin/bsdinstall usr/sbin/etcupdate usr/sbin/mergemaster usr/sbin/freebsd-update usr/sbin/bluetooth-config usr/sbin/local-unbound-setup
 gone usr/libexec/bsdconfig usr/libexec/bsdinstall usr/share/bsdconfig usr/share/bsdinstall usr/libexec/nuageinit
 gone usr/libexec/hyperv/hv_get_dhcp_info usr/libexec/hyperv/hv_set_ifconfig usr/libexec/hyperv/hyperv_vfattach usr/libexec/hyperv/hyperv_vfup
+
+# periodic(8) and FreeBSD's crontab: a Mac has neither, the periodic work is launchd jobs (cron stays for the crontabs of users, started by com.vix.cron)
+gone etc/crontab private/etc/crontab etc/periodic private/etc/periodic etc/periodic.conf private/etc/periodic.conf etc/defaults/periodic.conf private/etc/defaults/periodic.conf
+gone etc/cron.d/at private/etc/cron.d/at usr/local/etc/periodic usr/sbin/periodic
 
 # what is left must not call rc (comments are not calls).  Not looked at: /sbin/resolvconf (openresolv asks service(8) only for a subscriber that wants a
 # daemon restarted; none in the image) and save-entropy (reads rc.conf only if it is there).
@@ -35,5 +38,5 @@ for d in etc private/etc usr/local/etc usr/local/libexec usr/libexec libexec sbi
 	done
 done
 [ -z "$bad" ] || { echo "no-rc: these files still call rc:$bad"; exit 1; }
-for p in etc/rc etc/rc.d etc/rc.subr private/etc/rc private/etc/rc.d usr/local/etc/rc.d usr/sbin/service usr/sbin/sysrc sbin/init; do [ ! -e "$R/$p" ] || { echo "no-rc: $p is still there"; exit 1; }; done
+for p in etc/rc etc/rc.d etc/rc.subr private/etc/rc private/etc/rc.d usr/local/etc/rc.d usr/sbin/service usr/sbin/sysrc sbin/init usr/sbin/periodic etc/crontab etc/periodic; do [ ! -e "$R/$p" ] || { echo "no-rc: $p is still there"; exit 1; }; done
 echo "no-rc: rc(8) is not in the image"
