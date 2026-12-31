@@ -10,6 +10,10 @@ cp "$H/launchd/devd.conf" "$T/private/etc/devd.conf"; cp "$H"/launchd/devd/*.con
 fail() { echo "FAIL: $*"; exit 1; }
 sh "$H/launchd/no-rc.sh" "$T" || fail "a root with our own boot files was refused"
 for f in etc/rc etc/rc.d etc/rc.conf etc/defaults/rc.conf sbin/init usr/sbin/service usr/sbin/sysrc usr/local/etc/rc.d; do [ ! -e "$T/$f" ] || fail "$f is still there"; done
+mkdir -p "$T/private/etc/periodic/daily" "$T/private/etc/cron.d" "$T/usr/sbin"; echo '*/5 * * * * root x' > "$T/private/etc/cron.d/at"
+: > "$T/private/etc/crontab"; : > "$T/private/etc/periodic/daily/100.x"; : > "$T/usr/sbin/periodic"
+sh "$H/launchd/no-rc.sh" "$T" >/dev/null || fail "a root with periodic was refused"
+for f in etc/crontab etc/periodic etc/cron.d/at usr/sbin/periodic; do [ ! -e "$T/$f" ] || fail "$f is still there"; done
 echo 'action "service bluetooth quietstart $device-name";' > "$T/private/etc/devd/bad.conf"
 sh "$H/launchd/no-rc.sh" "$T" >/dev/null && fail "a devd action with service(8) was accepted"
 rm "$T/private/etc/devd/bad.conf"

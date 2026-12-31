@@ -3,18 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.apple.periodic-daily</string>
+	<string>com.apple.atrun</string>
+	<key>Disabled</key>
+	<true/>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/sbin/periodic</string>
-		<string>daily</string>
+		<string>/usr/libexec/atrun</string>
 	</array>
-	<key>StartCalendarInterval</key>
-	<dict>
-		<key>Hour</key>
-		<integer>3</integer>
-		<key>Minute</key>
-		<integer>1</integer>
-	</dict>
+	<key>StartInterval</key>
+	<integer>30</integer>
 </dict>
 </plist>

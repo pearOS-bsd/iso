@@ -3,20 +3,21 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.apple.periodic-monthly</string>
+	<string>com.apple.tmp_cleaner</string>
+	<key>EnablePressuredExit</key>
+	<false/>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>1</integer>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/usr/sbin/periodic</string>
-		<string>monthly</string>
+		<string>/usr/libexec/tmp_cleaner</string>
 	</array>
 	<key>StartCalendarInterval</key>
 	<dict>
-		<key>Day</key>
-		<integer>1</integer>
 		<key>Hour</key>
-		<integer>5</integer>
-		<key>Minute</key>
-		<integer>30</integer>
+		<integer>0</integer>
 	</dict>
 </dict>
 </plist>

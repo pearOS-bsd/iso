@@ -4,6 +4,10 @@
 <dict>
 	<key>Label</key>
 	<string>com.apple.newsyslog</string>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>1</integer>
 	<key>ProgramArguments</key>
 	<array>
 		<string>/usr/sbin/newsyslog</string>
