@@ -439,8 +439,12 @@ else echo "NOTE: configd not built (needs dyld's build, IOKit, libsystem and Sys
 # pearos.conf makes the desktop use it (boot/wsbsd_macdeps).  Only a complete one goes in (every name the Mac's framework exports).
 if [ -d "$WORK/cfgw/SystemConfiguration/framework" ]; then
 	rm -rf "$WORK/scfw-out"
-	if IOKIT="$IOKIT_DIR" SDK_WORK="$WORK/oss" sh "$WORK/cfgw/SystemConfiguration/framework/build.sh" "$WORK/scfw-out" >"$WORK/scfw.log" 2>&1 && [ -d "$WORK/scfw-out/SystemConfiguration.framework" ] && [ ! -s "$WORK/scfw-out/missing.txt" ]; then
+	# get-network-info of the framework's Resources is Swift, built from Apple's source by SystemConfiguration's CI on macOS (release get-network-info)
+	GNIF="$WORK/get-network-info"; [ -s "$GNIF" ] || curl -fsSL --retry 3 -o "$GNIF" https://github.com/pearOS-bsd/SystemConfiguration/releases/download/get-network-info/get-network-info || { rm -f "$GNIF"; echo "NOTE: get-network-info was not downloaded: the image has none"; }
+	if GNI="$([ -s "$GNIF" ] && echo "$GNIF")" IOKIT="$IOKIT_DIR" SDK_WORK="$WORK/oss" sh "$WORK/cfgw/SystemConfiguration/framework/build.sh" "$WORK/scfw-out" >"$WORK/scfw.log" 2>&1 && [ -d "$WORK/scfw-out/SystemConfiguration.framework" ] && [ ! -s "$WORK/scfw-out/missing.txt" ]; then
 		install -d "$ROOT/usr/local/lib/pear-systemconfiguration"; cp -R "$WORK/scfw-out/SystemConfiguration.framework" "$ROOT/usr/local/lib/pear-systemconfiguration/"; echo "SystemConfiguration.framework built"
+		# its helper for preference writes by programs that may not write them (com.apple.SystemConfiguration.helper, started on demand)
+		install -d "$ROOT/usr/libexec/pearos/jobs"; install -m 644 "$WORK/scfw-out/com.apple.SCHelper.plist" "$ROOT/usr/libexec/pearos/jobs/"
 	else echo "NOTE: pearOS' SystemConfiguration.framework did not build (see $WORK/scfw.log): the Mac's is used"; tail -5 "$WORK/scfw.log"; fi
 fi
 # /etc/pam.d is the Mac's (Security/install.sh writes it for the Mach-O programs).  A base whose libpam reads FreeBSD's stacks in a folder of their own (base
