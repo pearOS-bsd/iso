@@ -156,6 +156,8 @@ wsbsd_macdeps_start()
 	[ -d /System/Volumes/System/Library/Services ] && link_files /System/Volumes/System/Library/Services /tmp/big/sl/Services
 	# the source plug-ins of the Address Book (macdeps/system-resources.sh): Contacts and contactsd load them
 	P="/System/Volumes/System/Library/Address Book Plug-Ins"; [ -d "$P" ] && link_files "$P" "/tmp/big/sl/Address Book Plug-Ins"
+	# the account plug-ins (macdeps/system-resources.sh): accountsd, Mail and Contacts load them
+	[ -d /System/Volumes/System/Library/Accounts ] && link_files /System/Volumes/System/Library/Accounts /tmp/big/sl/Accounts
 	# the system trust store of the Mac (macdeps/system-resources.sh): trustd (Security repository) reads Anchors/ (290 anchors), Anchors.plist (types and policy limits) and the Valid snapshot from
 	# Certificates.bundle/Contents/Resources as Apple's does.  The image has the open 158 roots (type system); with the disk the files of the Mac take their place (links to the read-only disk).
 	# Without the disk the 119 custom anchors (limits to Apple policies) and the 13 test anchors are absent, and so is the Valid snapshot (docs TRUSTD-SECD.md section 12)
