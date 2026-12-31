@@ -4,8 +4,6 @@
 <dict>
 	<key>Label</key>
 	<string>com.apple.tmp_cleaner</string>
-	<key>EnablePressuredExit</key>
-	<false/>
 	<key>LowPriorityIO</key>
 	<true/>
 	<key>Nice</key>
