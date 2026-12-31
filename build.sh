@@ -776,6 +776,9 @@ for n in $(ls "$HERE/entitlements" 2>/dev/null | sed 's/\.plist$//'); do
 		python3 "$HERE/tools/pcodesign.py" -e "$HERE/entitlements/$n.plist" -i "com.apple.$n" "$f" >/dev/null 2>"$WORK/pcodesign-$n.log" && echo "signed $f with the entitlements of $n" || echo "NOTE: $f was not signed (see $WORK/pcodesign-$n.log)"
 	done
 done
+# the confirmation window of a change of default handler is an application (built by apps-loop.sh above): lsd takes its change only with the entitlement of the Mac's agent
+UIA="$ROOT/usr/libexec/pearos/CoreServicesUIAgent.app/Contents/MacOS/CoreServicesUIAgent"
+[ -f "$UIA" ] && { python3 "$HERE/tools/pcodesign.py" -e "$HERE/entitlements/coreservices.uiagent.plist" -i com.apple.coreservices.uiagent "$UIA" >/dev/null 2>"$WORK/pcodesign-uiagent.log" && echo "signed CoreServicesUIAgent" || echo "NOTE: CoreServicesUIAgent was not signed (see $WORK/pcodesign-uiagent.log)"; }
 # the account of the image: alex, password "pear", administrator (wheel, sudo / doas without asking again is not given: the password is asked)
 pw -R "$ROOT" groupshow alex >/dev/null 2>&1 || pw -R "$ROOT" groupadd alex -g 501
 pw -R "$ROOT" usershow alex >/dev/null 2>&1 || { echo pear | pw -R "$ROOT" useradd alex -u 501 -g alex -G wheel,operator,video -c "Alex" -d /Users/alex -s /bin/zsh -h 0; }
