@@ -213,6 +213,8 @@ mkdir -p "$ROOT/usr/local/etc"; [ -d /usr/local/etc/fonts ] && cp -R /usr/local/
 echo "== 4. the macOS layout"
 python3 "$HERE/tools/macfs.py" desymlink "$ROOT"
 python3 "$HERE/tools/macfs.py" skeleton "$ROOT" "$HERE/manifest"
+# /Applications/Utilities of a Mac (root:wheel 755, macOS 26.7.2): empty but for .localized; Finder shows /System/Applications/Utilities merged into it
+mkdir -p "$ROOT/Applications/Utilities" && : > "$ROOT/Applications/Utilities/.localized"
 python3 "$HERE/tools/macfs.py" install "$ROOT" "$HERE/manifest" "$HERE/components.json"
 # the demo account: a few folders and files on the Desktop and a folder with many mixed files (the boot script copies this into the home of the session)
 rm -rf "$ROOT/Library/User Template"; python3 "$HERE/tools/mkdemo.py" "$ROOT/Library/User Template" || echo "NOTE: the demo content was not made"; : > "$ROOT/Library/User Template/.zshrc"

@@ -11,7 +11,7 @@ emit() {   # emit <root> <maxdepth> : the tree below root, to that depth
 	done | sort -k3
 }
 # what the owner installed (user names, third-party applications, Homebrew) is not part of the reference: only the top level directories of /Users /Volumes /opt /Applications /Library appear
-{ for d in / /System /System/Library /usr /usr/lib /usr/bin /usr/sbin /usr/libexec /usr/share /private /private/etc /private/var /bin /sbin /cores; do emit "$d" 1; done; for d in /Users /Volumes /opt /Applications /Library; do emit "$d" 0; done; } | sort -u -k3 > "$OUT/layout.txt"
+{ for d in / /System /System/Library /usr /usr/lib /usr/bin /usr/sbin /usr/libexec /usr/share /private /private/etc /private/var /bin /sbin /cores; do emit "$d" 1; done; for d in /Users /Volumes /opt /Applications /Applications/Utilities /Library; do emit "$d" 0; done; } | sort -u -k3 > "$OUT/layout.txt"
 emit /System 3 | grep -v '^[dfl] [0-7]* /System/Volumes' > "$OUT/system.txt"
 emit /System/Library/Frameworks 6 > "$OUT/frameworks.txt"
 emit /System/Library/PrivateFrameworks 3 > "$OUT/privateframeworks.txt"
