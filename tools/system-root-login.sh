@@ -17,7 +17,7 @@ for f in "$C"/private/etc/pam.d/* "$S/pam.d/checkpw" "$S/pam.d/other"; do
 	[ -f "$f" ] || continue
 	missing=
 	for m in $(awk '!/^#/ && NF > 2 { print $3 }' "$f"); do [ -f "$R/usr/lib/pam/$m.2" ] || missing="$missing $m"; done
-	missing=$(echo $missing | tr ' ' '\n' | sort -u | tr '\n' ' ')
+	[ -z "$missing" ] || missing=$(echo $missing | tr ' ' '\n' | sort -u | tr '\n' ' ')	# of nothing this makes a blank, which counts as a missing module
 	if [ -n "$missing" ]; then echo "system root: /etc/pam.d/${f##*/} not installed, no $missing"; continue; fi
 	install -m 644 "$f" "$R/private/etc/pam.d/${f##*/}"; done_="$done_ ${f##*/}"
 done
