@@ -493,6 +493,12 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 		else echo "NOTE: csparser.bundle did not build (see $WORK/csparser.log): SecRequirementCreateWithString answers -50"; tail -5 "$WORK/csparser.log" 2>/dev/null; fi
 		# pearOS' own Security.framework (the client library), in /usr/local/lib/pear-security: wsbsd_security="own" in pearos.conf makes the desktop use it (boot/wsbsd_macdeps).
 		# Only a complete one goes in (no name that the Mac's other libraries import is missing).
+		# Its Objective-C files need the Foundation and CoreGraphics headers that try-appkit.sh puts in the header tree (the Security repository's CI does the same);
+		# without them 83 files fail on <Foundation/Foundation.h> and 293 imported names are missing.
+		if FND_H=$(pear_repo Foundation "$FOUNDATION_DIR") && CG_H=$(pear_repo CoreGraphics "$COREGRAPHICS_DIR"); then
+			env FOUNDATION_HEADERS="$FND_H/upstream/ravynos-Foundation/Headers/Foundation" CG_HEADERS="$CG_H/upstream/ravynos-CoreGraphics" PATH="/usr/local/llvm21/bin:$PATH" \
+				sh "$DYLD_DIR/tools/sdk/try-appkit.sh" "$WORK/oss" /nonexistent 0 >"$WORK/secfw-headers.log" 2>&1 || true	# its own compile test finds no AppKit: only the headers matter
+		fi
 		if env $SECENV sh "$SEC_DIR/framework/fetch-sources.sh" "$WORK/oss" >"$WORK/secfw.log" 2>&1 && env $SECENV SURVEY=1 IOKITUSER="$IOKIT_DIR/upstream/IOKitUser" sh "$SEC_DIR/framework/build.sh" "$WORK/secfw-out" >>"$WORK/secfw.log" 2>&1 \
 			&& env $SECENV sh "$SEC_DIR/framework/link.sh" "$WORK/secfw-out" >>"$WORK/secfw.log" 2>&1 && [ -x "$WORK/secfw-out/Security" ] && [ ! -s "$WORK/secfw-out/missing-imported.txt" ]; then
 			F="$ROOT/usr/local/lib/pear-security/Security.framework/Versions/A"; install -d "$F"; install -m 755 "$WORK/secfw-out/Security" "$F/Security"
