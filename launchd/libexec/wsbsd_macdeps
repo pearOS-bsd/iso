@@ -246,7 +246,7 @@ wsbsd_macdeps_start()
 	# wsbsd_runtime="own": boot/wsbsd_macstack starts the programs with DYLD_LIBRARY_PATH, and dyld then looks at a file on disk before the shared cache.  The image has ELF
 	# libraries of the GNUstep desktop at the paths of the cache's frameworks ("slice is not valid mach-o file"): they leave the copy of /System/Library for a folder that
 	# ldconfig knows, so the ELF programs (airportd: CoreWLAN) still find them
-	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; } || { [ "$wsbsd_swiftui" = own ] && [ -d /usr/local/lib/pear-swiftui/SwiftUI.framework ]; } || { [ "$wsbsd_security" = own ] && [ -x /usr/local/lib/pear-security/Security.framework/Versions/A/Security ]; } || { [ "$wsbsd_systemconfiguration" = own ] && [ -x /usr/local/lib/pear-systemconfiguration/SystemConfiguration.framework/Versions/A/SystemConfiguration ]; } || { [ "$wsbsd_corefoundation" = own ] && [ -x /usr/local/lib/pear-corefoundation/CoreFoundation.framework/Versions/A/CoreFoundation ]; }; then
+	if { [ "$wsbsd_runtime" = own ] && [ -f /usr/local/lib/pear-runtime/libobjc.A.dylib ]; } || { [ "$wsbsd_libxpc" = own ] && [ -f /usr/local/lib/pear-xpc/libxpc.dylib ]; } || { [ "$wsbsd_cachelibs" = own ] && [ -d /usr/local/lib/pear-cache-libs/usr/lib ]; } || { [ "$wsbsd_swift" = own ] && [ -f /usr/lib/swift/libswiftCore.dylib ]; } || { [ "$wsbsd_swiftui" = own ] && [ -d /usr/local/lib/pear-swiftui/SwiftUI.framework ]; } || { [ "$wsbsd_security" = own ] && [ -x /usr/local/lib/pear-security/Security.framework/Versions/A/Security ]; } || { [ "$wsbsd_systemconfiguration" = own ] && [ -x /usr/local/lib/pear-systemconfiguration/SystemConfiguration.framework/Versions/A/SystemConfiguration ]; } || { [ "$wsbsd_corefoundation" = own ] && [ -x /usr/local/lib/pear-corefoundation/CoreFoundation.framework/Versions/A/CoreFoundation ]; } || { [ "$wsbsd_cfnetwork" = own ] && [ -x /usr/local/lib/pear-cfnetwork/CFNetwork.framework/Versions/A/CFNetwork ]; }; then
 		hide_elf /tmp/big/sl /tmp/big/elf; ldconfig -m /tmp/big/elf; mdlog elf-standins
 	fi
 	mount -t nullfs /tmp/big/sl /System/Library && mount -t nullfs /tmp/big/ul /usr/lib || return 0
@@ -316,6 +316,8 @@ wsbsd_macdeps_start()
 	[ "$wsbsd_systemconfiguration" = own ] && own_framework /usr/local/lib/pear-systemconfiguration SystemConfiguration systemconfigurationcheck
 	# wsbsd_corefoundation="own": CoreFoundation.framework of pearOS, the same way
 	[ "$wsbsd_corefoundation" = own ] && own_framework /usr/local/lib/pear-corefoundation CoreFoundation corefoundationcheck
+	# wsbsd_cfnetwork="own": CFNetwork.framework of pearOS (URL loading), the same way
+	[ "$wsbsd_cfnetwork" = own ] && own_framework /usr/local/lib/pear-cfnetwork CFNetwork cfnetworkcheck
 	[ -n "$FP" ] && echo "$FP" > /tmp/big/dyld-framework-path
 	# pearOS' dyld gives our SwiftUI to every program unless this file exists (dyld repository, docs/SYSTEM-SWIFTUI.md); the Mac's dyld never does
 	case "$wsbsd_swiftui" in [Mm][Aa][Cc]) : > /var/run/pear-swiftui.off ;; *) rm -f /var/run/pear-swiftui.off ;; esac
@@ -335,4 +337,5 @@ wsbsd_macdeps_start()
 : ${wsbsd_security:=own}
 : ${wsbsd_systemconfiguration:=own}
 : ${wsbsd_corefoundation:=own}
+: ${wsbsd_cfnetwork:=own}
 boot_run "$@"

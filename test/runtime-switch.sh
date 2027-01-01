@@ -37,4 +37,7 @@ grep -qF 'own_framework /usr/local/lib/pear-systemconfiguration SystemConfigurat
 grep -q '^wsbsd_corefoundation="own"' "$H/launchd/pearos.conf"
 grep -qF ': ${wsbsd_corefoundation:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF 'own_framework /usr/local/lib/pear-corefoundation CoreFoundation' "$H/launchd/libexec/wsbsd_macdeps"
+grep -q '^wsbsd_cfnetwork="own"' "$H/launchd/pearos.conf"
+grep -qF ': ${wsbsd_cfnetwork:=own}' "$H/launchd/libexec/wsbsd_macdeps"
+grep -qF 'own_framework /usr/local/lib/pear-cfnetwork CFNetwork' "$H/launchd/libexec/wsbsd_macdeps"
 echo ok

@@ -703,6 +703,18 @@ if [ -f "$METAL_DIR/driver/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$W
 		install -d "$ROOT/System/Library/Extensions"; rm -rf "$ROOT/System/Library/Extensions/PearMetalDriver.bundle"; cp -R "$WORK/mtl-out/PearMetalDriver.bundle" "$ROOT/System/Library/Extensions/"
 	else echo "NOTE: PearMetalDriver did not build (see $WORK/mtl.log)"; tail -5 "$WORK/mtl.log"; fi
 fi
+# pearOS' own CFNetwork.framework (github.com/pearOS-bsd/CFNetwork framework/), in /usr/local/lib/pear-cfnetwork: wsbsd_cfnetwork="own" in pearos.conf makes the desktop use it
+# (boot/wsbsd_macdeps).  Built after everything else: it adds headers to dyld's tree (extend-sdk.sh, try-appkit.sh).
+CFN_DIR=$(pear_repo CFNetwork "$CFNETWORK_DIR") || CFN_DIR=""
+FND_DIR=$(pear_repo Foundation "$FOUNDATION_DIR") || FND_DIR=""
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$CFN_DIR" ] && [ -n "$CF_DIR" ] && [ -n "$SC_DIR" ] && [ -n "$SEC_DIR" ] && [ -n "$FND_DIR" ] && [ -d "$WORK/oss/sdk" ] && [ -f "$CFN_DIR/framework/build.sh" ]; then
+	CFNO="$WORK/cfnetwork-out.$$"
+	if { sh "$DYLD_DIR/tools/sdk/extend-sdk.sh" "$WORK/oss" "$WORK/oss/sdk/usr/include" && { sh "$DYLD_DIR/tools/sdk/try-appkit.sh" "$WORK/oss" /nonexistent 0 || true; } \
+		&& SDK_WORK="$WORK/oss" CF="$CF_DIR" SC="$SC_DIR" SECURITY="$SEC_DIR" FOUNDATION="$FND_DIR" sh "$CFN_DIR/framework/build.sh" "$CFNO"; } >"$WORK/cfnetwork.log" 2>&1 \
+		&& [ -x "$CFNO/CFNetwork.framework/Versions/A/CFNetwork" ]; then
+		install -d "$ROOT/usr/local/lib/pear-cfnetwork"; cp -R "$CFNO/CFNetwork.framework" "$ROOT/usr/local/lib/pear-cfnetwork/"; echo "CFNetwork.framework built"
+	else echo "NOTE: pearOS' CFNetwork.framework did not build (see $WORK/cfnetwork.log): the Mac's is used"; tail -5 "$WORK/cfnetwork.log"; fi
+fi
 if [ -x "$ROOT/usr/local/libexec/pear-msl" ]; then
 	install -d "$ROOT/usr/local/share/licenses/pear-msl"; install -m 644 "$METAL_DIR/upstream/reef-msl/LICENSE" "$METAL_DIR/upstream/reef-msl/NOTICE" "$ROOT/usr/local/share/licenses/pear-msl/"
 fi
