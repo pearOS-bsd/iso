@@ -17,6 +17,8 @@ for f in etc/crontab etc/periodic etc/cron.d/at usr/sbin/periodic; do [ ! -e "$T
 echo 'action "service bluetooth quietstart $device-name";' > "$T/private/etc/devd/bad.conf"
 sh "$H/launchd/no-rc.sh" "$T" >/dev/null && fail "a devd action with service(8) was accepted"
 rm "$T/private/etc/devd/bad.conf"
+F="$T/usr/libexec/pearos/apple-cmds/usr/share/zsh/5.9/functions"; mkdir -p "$F"; printf '  /etc/rc.d/foo start\n' > "$F/_init_d"
+sh "$H/launchd/no-rc.sh" "$T" >/dev/null || fail "a zsh completion function was refused"
 printf '#!/bin/sh\n. /etc/rc.subr\n' > "$T/usr/sbin/old"
 sh "$H/launchd/no-rc.sh" "$T" >/dev/null && fail "a script that sources rc.subr was accepted"
 echo ok

@@ -29,7 +29,7 @@ bad=""
 for d in etc private/etc usr/local/etc usr/local/libexec usr/libexec libexec sbin usr/sbin bin usr/bin usr/share/pearos; do
 	[ -d "$R/$d" ] && [ ! -L "$R/$d" ] || continue
 	for f in $(find "$R/$d" -type f); do
-		case "$f" in */sbin/resolvconf|*/libexec/save-entropy) continue ;; esac
+		case "$f" in */sbin/resolvconf|*/libexec/save-entropy) continue ;; */share/zsh/*/functions/*) continue ;; esac	# zsh completion (_services, _init_d of Apple's zsh): read only when a user completes a word
 		# only scripts and configuration: a program (NUL bytes) is not read
 		[ "$(head -c 4096 "$f" | tr -d '\000' | wc -c)" = "$(head -c 4096 "$f" | wc -c)" ] || continue
 		if sed -e 's/^[[:space:]]*#.*//' "$f" | grep -qE '(\.|source)[[:space:]]+/etc/rc\.subr|^[[:space:]]*(exec[[:space:]]+)?/etc/rc\.d/|/usr/sbin/service[[:space:]]|(^|[;&|"][[:space:]]*)service[[:space:]]+[$a-z_]+[[:space:]]+(quiet|one|force)?(start|stop|restart|status)|(^|[;&|][[:space:]]*)sysrc[[:space:]]'; then
