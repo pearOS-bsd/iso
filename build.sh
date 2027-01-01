@@ -273,7 +273,7 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 	if [ -n "$DYLD_DIR" ] && (cd "$DYLD_DIR/machrun" && make clean >/dev/null 2>&1; make CFLAGS="-fPIE -fPIC -I$DYLD_DIR/src -I$WORK/darwinator/src -O1 -Wall -Wno-unused-parameter" >"$WORK/darwinator.log" 2>&1); then
 		install -d "$ROOT/usr/local/bin" "$ROOT/usr/local/lib" "$ROOT/usr/local/libexec"
 		install -m 755 "$DYLD_DIR/machrun/machrun" "$ROOT/usr/local/bin/machrun"
-		[ -f "$OPEN_DIR/open" ] && { install -m 755 "$OPEN_DIR/open" "$ROOT/usr/local/bin/open"; install -m 755 "$OPEN_DIR/open-patch.py" "$ROOT/usr/local/libexec/open-patch.py"; }     # the launcher; the stand-in libraries it needs (/open/AppKit ...) are built on a Mac (open/build-appkit.sh) and are not in the image yet
+		[ -f "$OPEN_DIR/open" ] && { install -m 755 "$OPEN_DIR/open" "$ROOT/usr/local/bin/open"; install -m 755 "$OPEN_DIR/open-patch.py" "$ROOT/usr/local/libexec/open-patch.py"; }     # the launcher; /open/AppKit and the libraries it needs are built below (build-open-sdk.sh)
 		install -m 755 "$DYLD_DIR/machrun/libmachcompat.so" "$DYLD_DIR/machrun/libexctrace.so" "$ROOT/usr/local/lib/"
 		install -m 755 "$DYLD_DIR/tools/wrapapp.sh" "$ROOT/usr/local/libexec/wrapapp.sh"; install -m 755 "$DYLD_DIR/tools/macapp" "$ROOT/usr/local/bin/macapp"; install -m 755 "$DYLD_DIR/tools/macapp-install" "$ROOT/usr/local/bin/macapp-install"
 		ldd "$DYLD_DIR/machrun/machrun" | awk '/=>/ { print $3 }' | while read -r lib; do [ -e "$ROOT$lib" ] || echo "NOTE: machrun needs $lib and the image does not have it"; done
@@ -318,14 +318,18 @@ if pear_fetch darwinator "${PEAR_DARWINATOR_REF:-main}" "$WORK/darwinator"; then
 	fi
 else echo "NOTE: pearOS-bsd/darwinator could not be fetched: this image does not run Mac programs"; fi
 # /open: our AppKit, Cocoa and the stand-in libraries, built here with clang + ld64.lld from the open sources (dyld/tools/sdk/build-open-sdk.sh): no Mac, no file of Apple's. The programs run through the real dyld of the owner's Mac (macdeps puts it
-# and the cache on the machine); the files of this directory are ours.
+# and the cache on the machine); the files of this directory are ours.  UIFOUNDATION=own (default): /open/AppKit is built over pearOS' UIFoundation (repository UIFoundation, /open/UIFoundation);
+# UIFOUNDATION=mac: over the one of the Mac's shared cache.
 OPENLD=$(ls /usr/local/llvm*/bin/ld64.lld 2>/dev/null | tail -1)
 if [ -n "$OPENLD" ] && [ -n "$DYLD_DIR" ] && [ -d "$WORK/darwinator/src" ]; then
 	OT="$WORK/opentree"; rm -rf "$OT"; mkdir -p "$OT"
 	FOUNDATION_DIR=$(pear_repo Foundation "$FOUNDATION_DIR") && COREGRAPHICS_DIR=$(pear_repo CoreGraphics "$COREGRAPHICS_DIR") || true
 	for r in "AppKit:$APPKIT_DIR" "WindowServer:$WSRV_DIR" "SkyLight:$SKYLIGHT_DIR" "CoreUI:$COREUI_DIR" "dyld:$DYLD_DIR" "darwinator:$WORK/darwinator" "open:$OPEN_DIR" "Foundation:$FOUNDATION_DIR" "CoreGraphics:$COREGRAPHICS_DIR"; do ln -s "${r#*:}" "$OT/${r%%:*}"; done
+	if [ "${UIFOUNDATION:-own}" = own ]; then
+		if UIF_DIR=$(pear_repo UIFoundation "${UIFOUNDATION_DIR:-}"); then ln -s "$UIF_DIR" "$OT/UIFoundation"; else echo "NOTE: pearOS-bsd/UIFoundation could not be fetched: /open/AppKit uses the Mac's"; fi
+	fi
 	if sh "$DYLD_DIR/tools/sdk/build-open-sdk.sh" "$WORK/oss" "$OT" "$WORK/open-out" >"$WORK/open-sdk.log" 2>&1 && [ -f "$WORK/open-out/AppKit" ]; then
-		install -d "$ROOT/open"; for f in AppKit Cocoa stub-*; do [ -f "$WORK/open-out/$f" ] && install -m 755 "$WORK/open-out/$f" "$ROOT/open/$f"; done
+		install -d "$ROOT/open"; for f in AppKit Cocoa UIFoundation stub-*; do [ -f "$WORK/open-out/$f" ] && install -m 755 "$WORK/open-out/$f" "$ROOT/open/$f"; done
 		echo "/open built: $(ls "$ROOT/open" | tr '\n' ' ')"
 	else echo "NOTE: /open did not build (see $WORK/open-sdk.log)"; tail -5 "$WORK/open-sdk.log"; fi
 else echo "NOTE: /open not built (needs the llvm package with ld64.lld, dyld and darwinator)"; fi
