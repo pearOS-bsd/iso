@@ -2,7 +2,12 @@
 # The desktop: the window server on the console framebuffer, then the login-less session (Terminal). Silent: kernel messages are muted so that nothing is drawn over the screen.
 . /usr/libexec/pearos/boot/common.sh
 # /usr/lib/dyld is the ELF launcher of the image, or the Mac'"'"'s own dyld (a Mach-O, put there by wsbsd_macdeps) that cannot start our GNUstep programs: then they are started directly
-DYLD=/usr/lib/dyld; [ "$(head -c4 $DYLD 2>/dev/null | tail -c3)" = ELF ] || DYLD=""
+# With pearOS' own system libraries /usr/lib/dyld is a Mach-O too and the launcher is at /usr/local/libexec/dyld (tools/system-libs.sh).  The Mac's /usr/lib is
+# the one mounted over the image's (wsbsd_macdeps): then the programs are started directly, as before
+DYLD=/usr/lib/dyld
+if [ "$(head -c4 $DYLD 2>/dev/null | tail -c3)" != ELF ]; then
+	DYLD=/usr/local/libexec/dyld; mount -p | awk '$2 == "/usr/lib"' | grep -q . && DYLD=""; [ -x "$DYLD" ] || DYLD=""
+fi
 name="macdesktop"
 WS=/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/WindowServer
 macdesktop_start()
@@ -61,7 +66,7 @@ macdesktop_start()
 		rm -f /var/run/wsbsd/display.sock
 		daemon -f -o /var/log/WindowServerDisplay.log -p /var/run/WindowServerDisplay.pid $WSM/$1 -s $WSDS -c $2 -v /dev/ttyv0
 		i=0; while [ $i -lt 40 ] && [ ! -S $WSDS ]; do sleep 0.25; i=$((i+1)); done
-		# the Mach bootstrap first (boot/wsbsd_launchd, the launchd of the whole run of the system): the server registers its services and the HID event system with it
+		# the Mach bootstrap first (process 1, /sbin/launchd): the server registers its services and the HID event system with it
 		i=0; while [ $i -lt 120 ] && [ "$(sysctl -n kern.darwinator.bootstrap_system_pid 2>/dev/null)" = 0 ]; do sleep 0.25; i=$((i+1)); done
 		# without it nothing finds the window server or the HID event system (no input): the FreeBSD server then
 		[ "$(sysctl -n kern.darwinator.bootstrap_system_pid 2>/dev/null)" = 0 ] && { pkill -f "$WSM/WindowServerDisplay" 2>/dev/null; return 1; }

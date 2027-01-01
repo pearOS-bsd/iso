@@ -22,13 +22,13 @@ grep -q '^wsbsd_cachelibs="own"' "$H/launchd/pearos.conf"
 grep -qF 'CL=$XP${CL:+:$CL}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF '> /tmp/big/dyld-library-path' "$H/launchd/libexec/wsbsd_macdeps"
 # every script that starts a launchd or a program of the desktop takes the list from that file
-for s in wsbsd_launchd wsbsd_macstack macdesktop; do
+for s in wsbsd_macstack macdesktop; do
 	grep -qF 'cat /tmp/big/dyld-library-path' "$H/launchd/libexec/$s"; grep -qF 'DYLD_LIBRARY_PATH' "$H/launchd/libexec/$s"
 done
 grep -q '^wsbsd_security="own"' "$H/launchd/pearos.conf"
 grep -qF ': ${wsbsd_security:=own}' "$H/launchd/libexec/wsbsd_macdeps"
 grep -qF '> /tmp/big/dyld-framework-path' "$H/launchd/libexec/wsbsd_macdeps"
-for s in wsbsd_launchd wsbsd_macstack macdesktop; do
+for s in wsbsd_macstack macdesktop; do
 	grep -qF 'cat /tmp/big/dyld-framework-path' "$H/launchd/libexec/$s"; grep -qF 'export DYLD_FRAMEWORK_PATH' "$H/launchd/libexec/$s"
 done
 grep -q '^wsbsd_systemconfiguration="own"' "$H/launchd/pearos.conf"
