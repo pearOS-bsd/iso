@@ -49,5 +49,7 @@ jobs:
         run: sh test/ws-start-test.sh
       - name: /etc /var /tmp are links into /private
         run: sh test/private-layout.sh
+      - name: Every session start gives the home the Library folders of a Mac (the open panel dies without Containers)
+        run: sh test/home-library.sh
       - name: /Applications/Utilities is in the image, as on a Mac
         run: sh test/utilities-folder.sh

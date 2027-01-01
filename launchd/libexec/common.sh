@@ -8,6 +8,17 @@ checkyesno()
 	case "$_v" in [Yy][Ee][Ss]|[Tt][Rr][Uu][Ee]|[Oo][Nn]|1) return 0 ;; esac
 	return 1
 }
+# home_library HOME USER: the folders of ~/Library that a Mac's home always has.  Done at every start of a session, not only when the home is new: without
+# ~/Library/Containers the open and save panel's view service dies (DesktopServicesPriv, TNode::CopyPathURL on a null node), also in a home kept from an older image.
+# Folders that are there keep their contents and modes.
+home_library()
+{
+	for _d in "$1/Library" "$1/Library/Containers" "$1/Library/Group Containers"; do
+		[ -d "$_d" ] && continue
+		mkdir -p "$_d" && chown "$2" "$_d"
+		chmod 700 "$_d"
+	done
+}
 boot_run()
 {
 	_cmd="${1:-start}"
