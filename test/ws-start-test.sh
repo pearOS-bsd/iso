@@ -20,6 +20,8 @@ run() {	# $1 name, $2 quarter seconds the GL server needs (0: it ends at once), 
 		echo $KIND )
 	if [ "$r" = "$3" ]; then echo "ok: $1 -> $r"; else echo "FAIL: $1 -> $r, expected $3"; fail=1; fi
 }
+# the FreeBSD server's own fallbacks
+wsbsd_windowserver=native
 run "GL server up at once" 2 gl
 run "GL server needs 15 s" 60 gl
 run "GL server ends at once" 0 sw
@@ -37,13 +39,15 @@ macho() {	# $1 name, $2 1: it comes up, $3 the setting, $4 expected
 		pgrep() { [ -n "$ALIVE" ]; }
 		pkill() { ALIVE=; }
 		kenv() { echo QEMU; }
+		sysctl() { echo ${BOOTSTRAP:-700}; }
 		env() { while case "$1" in *=*) true ;; *) false ;; esac; do shift; done; "$@"; }
 		eval "$(cat $T/mblock)" >/dev/null 2>&1
 		echo $KIND )
 	if [ "$r" = "$4" ]; then echo "ok: $1 -> $r"; else echo "FAIL: $1 -> $r, expected $4"; fail=1; fi
 }
-macho "the FreeBSD server by default" 1 "" native
+macho "the Mach-O server by default" 1 "" macho
 macho "the setting macho" 1 macho macho
 macho "the setting native" 1 native native
 macho "the Mach-O server does not come up" 0 macho native
+BOOTSTRAP=0; macho "no launchd serves the Mach bootstrap" 1 macho native; BOOTSTRAP=
 exit $fail

@@ -52,8 +52,7 @@ macdesktop_start()
 		[ -S $WS_SOCKET ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1
 	}
 	ws_drop() { pkill -f "WindowServer -b kms" 2>/dev/null; i=0; while [ $i -lt 20 ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1; do sleep 0.25; i=$((i+1)); done; pkill -KILL -f "WindowServer -b kms" 2>/dev/null; rm -f $WS_SOCKET; }
-	# The window server as a Mac program (WindowServer Mach-O, wsbsd_windowserver="macho" in /etc/pearos.conf; not the default yet: no input at the login window, because
-	# no launchd serves the Mach bootstrap before a session, so the HID driver cannot find the HID event system): it draws through WindowServerDisplay (the display
+	# The window server as a Mac program (WindowServer Mach-O, wsbsd_windowserver="macho" in /etc/pearos.conf): it serves com.apple.windowserver.active itself, draws through WindowServerDisplay (the display
 	# and the console are FreeBSD's), takes input through the HID event system it hosts (pear-hid-evdev feeds it: the job com.pearos.hid-evdev; no hid-stub beside it) and
 	# composes on the CPU (no GPU glass yet).  "native", or when it does not come up: the FreeBSD server below.  /var/run/wsbsd/ws.macho marks it for boot/wsbsd_macstack.
 	WSM=/usr/libexec/pearos/wsmacho; WSDS=/var/run/wsbsd/display.sock
@@ -62,18 +61,29 @@ macdesktop_start()
 		rm -f /var/run/wsbsd/display.sock
 		daemon -f -o /var/log/WindowServerDisplay.log -p /var/run/WindowServerDisplay.pid $WSM/$1 -s $WSDS -c $2 -v /dev/ttyv0
 		i=0; while [ $i -lt 40 ] && [ ! -S $WSDS ]; do sleep 0.25; i=$((i+1)); done
-		env HOME=/root daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WSM/WindowServer -b kms -b bridge -c $WSDS -t $FPSOPT
-		ws_up && return 0
+		# the Mach bootstrap first (boot/wsbsd_launchd, the launchd of the whole run of the system): the server registers its services and the HID event system with it
+		i=0; while [ $i -lt 120 ] && [ "$(sysctl -n kern.darwinator.bootstrap_system_pid 2>/dev/null)" = 0 ]; do sleep 0.25; i=$((i+1)); done
+		# without it nothing finds the window server or the HID event system (no input): the FreeBSD server then
+		[ "$(sysctl -n kern.darwinator.bootstrap_system_pid 2>/dev/null)" = 0 ] && { pkill -f "$WSM/WindowServerDisplay" 2>/dev/null; return 1; }
+		: > /var/run/wsbsd/ws.macho	# before the server listens: boot/wsbsd_macstack takes it as the sign to start no wsbridge and no hid-stub
+		env HOME=/root daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WSM/WindowServer -b kms -b bridge -c $WSDS -t -m $FPSOPT
+		if ws_up; then
+			# the HID drivers of the evdev devices with the window server: the login window has no session to load them
+			J=/usr/libexec/pearos/jobs/com.pearos.hid-evdev.plist
+			[ -f $J ] && ( CL=$(cat /tmp/big/dyld-library-path 2>/dev/null); [ -n "$CL" ] && export DYLD_LIBRARY_PATH=$CL; exec /usr/libexec/pearos/launchd-mach -l $J ) >>/var/log/launchd.log 2>&1
+			return 0
+		fi
+		rm -f /var/run/wsbsd/ws.macho
 		ws_drop; pkill -f "$WSM/WindowServerDisplay" 2>/dev/null; return 1
 	}
 	mkdir -p /var/run/wsbsd; rm -f /var/run/wsbsd/ws.macho
 	gpu_ok=0; kms_ok=0; macho_ok=0
-	if [ "${wsbsd_windowserver:-native}" = macho ] && [ -x $WSM/WindowServer ]; then
+	if [ "${wsbsd_windowserver:-macho}" = macho ] && [ -x $WSM/WindowServer ]; then
 		case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
 			[ -e /dev/dri/card0 ] && [ ! -e /var/run/wsbsd/nokms ] && ws_macho WindowServerDisplay /dev/dri/card0 && { macho_ok=1; kms_ok=1; } ;;
 		esac
 		[ $macho_ok = 1 ] || { ws_macho WindowServerDisplay.fb /dev/ttyv0 && macho_ok=1; }
-		if [ $macho_ok = 1 ]; then : > /var/run/wsbsd/ws.macho; echo "macdesktop: the Mach-O window server" > /dev/console 2>/dev/null
+		if [ $macho_ok = 1 ]; then echo "macdesktop: the Mach-O window server" > /dev/console 2>/dev/null
 		else echo "WindowServer: the Mach-O server did not come up, starting the FreeBSD server" >> /var/log/WindowServer.log; fi
 	fi
 	[ $macho_ok = 1 ] || case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)

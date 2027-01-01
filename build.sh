@@ -430,9 +430,9 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DI
 		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
 	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
 else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
-# The window server as a Mac program (wsbsd_windowserver="macho" in /etc/pearos.conf; boot/macdesktop; not the default yet): WindowServer (WindowServer/macho-bsd.sh) with its display
+# The window server as a Mac program (wsbsd_windowserver="macho" in /etc/pearos.conf; boot/macdesktop; the default): WindowServer (WindowServer/macho-bsd.sh) with its display
 # helpers (FreeBSD programs) in /usr/libexec/pearos/wsmacho, and pear-hid-evdev (IOKit/hid-evdev), the HID drivers of the evdev devices, with its launchd job.  Both
-# Mach-O programs are signed with the entitlements of their repositories: Apple's HID clients refuse a server without them.  The FreeBSD server stays the default.
+# Mach-O programs are signed with the entitlements of their repositories: Apple's HID clients refuse a server without them.  The FreeBSD server is the fallback.
 METAL_DIR=$(pear_repo Metal "${METAL_DIR:-}") || METAL_DIR=""
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$METAL_DIR" ] && [ -f "$WSRV_DIR/macho-bsd.sh" ]; then
 	M="$WORK/wsmacho-out"
