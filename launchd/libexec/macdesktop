@@ -52,8 +52,31 @@ macdesktop_start()
 		[ -S $WS_SOCKET ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1
 	}
 	ws_drop() { pkill -f "WindowServer -b kms" 2>/dev/null; i=0; while [ $i -lt 20 ] && pgrep -f "WindowServer -b kms" >/dev/null 2>&1; do sleep 0.25; i=$((i+1)); done; pkill -KILL -f "WindowServer -b kms" 2>/dev/null; rm -f $WS_SOCKET; }
-	gpu_ok=0; kms_ok=0
-	case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
+	# The window server as a Mac program (WindowServer Mach-O, wsbsd_windowserver="macho" in /etc/pearos.conf; not the default yet: no input at the login window, because
+	# no launchd serves the Mach bootstrap before a session, so the HID driver cannot find the HID event system): it draws through WindowServerDisplay (the display
+	# and the console are FreeBSD's), takes input through the HID event system it hosts (pear-hid-evdev feeds it: the job com.pearos.hid-evdev; no hid-stub beside it) and
+	# composes on the CPU (no GPU glass yet).  "native", or when it does not come up: the FreeBSD server below.  /var/run/wsbsd/ws.macho marks it for boot/wsbsd_macstack.
+	WSM=/usr/libexec/pearos/wsmacho; WSDS=/var/run/wsbsd/display.sock
+	ws_macho()	# $1: the display helper, $2: its card
+	{
+		rm -f /var/run/wsbsd/display.sock
+		daemon -f -o /var/log/WindowServerDisplay.log -p /var/run/WindowServerDisplay.pid $WSM/$1 -s $WSDS -c $2 -v /dev/ttyv0
+		i=0; while [ $i -lt 40 ] && [ ! -S $WSDS ]; do sleep 0.25; i=$((i+1)); done
+		env HOME=/root daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WSM/WindowServer -b kms -b bridge -c $WSDS -t $FPSOPT
+		ws_up && return 0
+		ws_drop; pkill -f "$WSM/WindowServerDisplay" 2>/dev/null; return 1
+	}
+	mkdir -p /var/run/wsbsd; rm -f /var/run/wsbsd/ws.macho
+	gpu_ok=0; kms_ok=0; macho_ok=0
+	if [ "${wsbsd_windowserver:-native}" = macho ] && [ -x $WSM/WindowServer ]; then
+		case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
+			[ -e /dev/dri/card0 ] && [ ! -e /var/run/wsbsd/nokms ] && ws_macho WindowServerDisplay /dev/dri/card0 && { macho_ok=1; kms_ok=1; } ;;
+		esac
+		[ $macho_ok = 1 ] || { ws_macho WindowServerDisplay.fb /dev/ttyv0 && macho_ok=1; }
+		if [ $macho_ok = 1 ]; then : > /var/run/wsbsd/ws.macho; echo "macdesktop: the Mach-O window server" > /dev/console 2>/dev/null
+		else echo "WindowServer: the Mach-O server did not come up, starting the FreeBSD server" >> /var/log/WindowServer.log; fi
+	fi
+	[ $macho_ok = 1 ] || case "$(kenv -q smbios.system.product 2>/dev/null)" in wsbsd-ci*) ;; *)
 		if [ -e /dev/dri/card0 ] && [ -x /usr/local/sbin/WindowServer ] && [ ! -e /var/run/wsbsd/nokms ]; then
 			mkdir -p /var/tmp/mesa_shader_cache; env HOME=/root MESA_SHADER_CACHE_DIR=/var/tmp/mesa_shader_cache EGL_LOG_LEVEL=info daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $WS -b kms -c /dev/dri/card0 -r gl -t $FPSOPT
 			if ws_up; then gpu_ok=1; kms_ok=1; echo "macdesktop: KMS + GL display" > /dev/console 2>/dev/null
@@ -65,7 +88,7 @@ macdesktop_start()
 			fi
 		fi ;;
 	esac
-	if [ $kms_ok = 0 ]; then
+	if [ $kms_ok = 0 ] && [ $macho_ok = 0 ]; then
 		FB=/usr/local/sbin/wsd-fb; [ -x $FB ] || FB=$WS
 		daemon -f -o /var/log/WindowServer.log -p /var/run/WindowServer.pid $FB -b kms -c /dev/ttyv0 -t $FPSOPT
 	fi

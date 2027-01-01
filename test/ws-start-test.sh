@@ -24,4 +24,26 @@ run "GL server up at once" 2 gl
 run "GL server needs 15 s" 60 gl
 run "GL server ends at once" 0 sw
 run "GL server never listens" 100000 sw
+# the Mach-O server (wsbsd_windowserver="macho") and its way back to the FreeBSD one
+macho() {	# $1 name, $2 1: it comes up, $3 the setting, $4 expected
+	: > $T/card0; chmod +x $T/card0; : > $T/wsm.up; mkdir -p $T/wsm; : > $T/wsm/WindowServer; chmod +x $T/wsm/WindowServer
+	sed -e "s|/usr/libexec/pearos/wsmacho|$T/wsm|" -e "s|/var/run/wsbsd/display.sock|$T/display.sock|g" -e "s|> /var/run/wsbsd/ws.macho|> $T/marker|" \
+		-e 's/\[ ! -S $WS_SOCKET \]/[ ! -e $WS_SOCKET ]/' -e 's/\[ -S $WS_SOCKET \]/[ -e $WS_SOCKET ]/' -e 's/\[ ! -S $WSDS \]/false/' $T/block > $T/mblock
+	r=$( WS=WindowServer; WS_SOCKET=$T/sock.$2.$3; FPSOPT=; UP=$2; wsbsd_windowserver=$3; ALIVE=; KIND=
+		sleep() { :; }
+		mkdir() { :; }
+		rm() { :; }
+		daemon() { case "$*" in *WindowServerDisplay*) : ;; *"-b bridge"*) if [ $UP = 1 ]; then KIND=macho; ALIVE=m; : > $WS_SOCKET; fi ;; *) KIND=native; ALIVE=n; : > $WS_SOCKET ;; esac; }
+		pgrep() { [ -n "$ALIVE" ]; }
+		pkill() { ALIVE=; }
+		kenv() { echo QEMU; }
+		env() { while case "$1" in *=*) true ;; *) false ;; esac; do shift; done; "$@"; }
+		eval "$(cat $T/mblock)" >/dev/null 2>&1
+		echo $KIND )
+	if [ "$r" = "$4" ]; then echo "ok: $1 -> $r"; else echo "FAIL: $1 -> $r, expected $4"; fail=1; fi
+}
+macho "the FreeBSD server by default" 1 "" native
+macho "the setting macho" 1 macho macho
+macho "the setting native" 1 native native
+macho "the Mach-O server does not come up" 0 macho native
 exit $fail

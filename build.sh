@@ -430,6 +430,24 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$SC_DI
 		install -m 644 "$D_DIR/darwin/diskarbitrationd/launchd/com.apple.diskarbitrationd.plist" "$ROOT/usr/libexec/pearos/jobs/"; echo "diskarbitrationd built"
 	else echo "NOTE: diskarbitrationd did not build (see $WORK/da.log): a stand-in takes its place"; tail -5 "$WORK/da.log"; fi
 else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and SystemConfiguration)"; fi
+# The window server as a Mac program (wsbsd_windowserver="macho" in /etc/pearos.conf; boot/macdesktop; not the default yet): WindowServer (WindowServer/macho-bsd.sh) with its display
+# helpers (FreeBSD programs) in /usr/libexec/pearos/wsmacho, and pear-hid-evdev (IOKit/hid-evdev), the HID drivers of the evdev devices, with its launchd job.  Both
+# Mach-O programs are signed with the entitlements of their repositories: Apple's HID clients refuse a server without them.  The FreeBSD server stays the default.
+METAL_DIR=$(pear_repo Metal "${METAL_DIR:-}") || METAL_DIR=""
+if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$METAL_DIR" ] && [ -f "$WSRV_DIR/macho-bsd.sh" ]; then
+	M="$WORK/wsmacho-out"
+	if { IOKIT="$IOKIT_DIR" SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" sh "$WSRV_DIR/macho-bsd.sh" "$M" "$WORK/oss" \
+		&& sh "$IOKIT_DIR/hid-evdev/build-bsd.sh" "$M" "$WORK/oss" \
+		&& (cd "$WSRV_DIR" && gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" WindowServerDisplay WindowServerDisplay.fb) \
+		&& python3 "$HERE/tools/pcodesign.py" -e "$WSRV_DIR/src/WindowServer.entitlements" -i com.apple.WindowServer "$M/WindowServer" \
+		&& python3 "$HERE/tools/pcodesign.py" -e "$IOKIT_DIR/hid-evdev/pear-hid-evdev.entitlements" -i com.pearos.hid-evdev "$M/pear-hid-evdev"; } >"$WORK/wsmacho.log" 2>&1; then
+		install -d "$ROOT/usr/libexec/pearos/wsmacho" "$ROOT/usr/libexec/pearos/jobs"
+		install -m 755 "$M/WindowServer" "$WSRV_DIR/WindowServerDisplay" "$WSRV_DIR/WindowServerDisplay.fb" "$ROOT/usr/libexec/pearos/wsmacho/"
+		install -m 755 "$M/pear-hid-evdev" "$ROOT/usr/libexec/pearos/"
+		install -m 644 "$IOKIT_DIR/hid-evdev/launchd/com.pearos.hid-evdev.plist" "$ROOT/usr/libexec/pearos/jobs/"
+		echo "Mach-O WindowServer built"
+	else echo "NOTE: the Mach-O WindowServer did not build (see $WORK/wsmacho.log): the image has the FreeBSD server only"; tail -8 "$WORK/wsmacho.log"; [ -n "${PEAR_ALLOW_PARTIAL:-}" ] || exit 1; fi
+else echo "NOTE: Mach-O WindowServer not built (needs dyld's build, IOKit and Metal): the image has the FreeBSD server only"; fi
 # configd: Apple's, built from the open source with its plug-ins and IPConfiguration (SystemConfiguration/configd); boot/wsbsd_macstack runs it in place of the stand-in
 LSYS_CFG=$(pear_repo libsystem "$LIBSYSTEM_DIR") || LSYS_CFG=""
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$LSYS_CFG" ] && [ -n "$SC_DIR" ] && [ -f "$SC_DIR/configd/build.sh" ]; then
