@@ -966,6 +966,12 @@ darwinator_tc_name="/boot/darwinator.tc"
 darwinator_tc_type="darwinator_trustcache"
 kern.darwinator.trustcache_lock="1"
 TC
+# AMFI=report (default): what enforcement would refuse is logged.  AMFI=enforce: it is refused.  Not the default until the boot test of the current image passes with it.
+case "${AMFI:-report}" in
+	report) ;;
+	enforce) echo 'kern.darwinator.amfi="2"' >> "$ROOT/boot/loader.conf" ;;
+	*) echo "AMFI must be report or enforce"; exit 1 ;;
+esac
 
 # ROOT_ONLY=1: stop at the finished root tree ($WORK/root), no EFI partition and no ISO (to boot the tree from a UFS disk in a VM)
 if [ -n "$ROOT_ONLY" ]; then echo "ROOT_ONLY: the root tree is $ROOT"; exit 0; fi
