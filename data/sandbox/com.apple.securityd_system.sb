@@ -1,0 +1,20 @@
+; pearOS' own sandbox profile of securityd_system (SPDX-License-Identifier: BSD-2-Clause).
+; securityd_system asks for the profile of this name at start and exits when libsandbox finds no file. Apple's profile (in Security's open source)
+; imports system.sb of the Mac, which the image does not have, so it cannot be used here.
+; The system keychain server reads files, writes the system keychain, its databases and temporary folders, and runs no other program.
+(version 1)
+(deny default)
+(allow file-read*)
+(allow file-write* (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/var/folders") (subpath "/tmp")
+	(subpath "/library/keychains")
+	(regex #"^/(private/)?var/(db|keybags|keychains|protected|run|root/library)(/|$)")
+	(literal "/dev/null"))
+(allow mach-lookup)
+(allow mach-register)
+(allow ipc-posix-shm*)
+(allow ipc-posix-sem*)
+(allow sysctl-read)
+(allow signal (target self))
+(allow network* (local unix-socket))
+(allow network* (remote unix-socket))
+(allow system-socket)

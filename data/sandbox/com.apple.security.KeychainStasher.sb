@@ -1,0 +1,18 @@
+; pearOS' own sandbox profile of KeychainStasher (SPDX-License-Identifier: BSD-2-Clause).
+; The stasher asks for the profile of this name at start and exits when libsandbox finds no file.
+; It reads files, writes the keychains of users and temporary folders, and runs no other program.
+(version 1)
+(deny default)
+(allow file-read*)
+(allow file-write* (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/var/folders") (subpath "/tmp")
+	(regex #"^/users/[^/]+/library/(keychains|caches|preferences)(/|$)")
+	(literal "/dev/null"))
+(allow mach-lookup)
+(allow mach-register)
+(allow ipc-posix-shm*)
+(allow ipc-posix-sem*)
+(allow sysctl-read)
+(allow signal (target self))
+(allow network* (local unix-socket))
+(allow network* (remote unix-socket))
+(allow system-socket)
