@@ -81,6 +81,14 @@ def walk(paths):
             yield p
 
 
+def write(path, entries):
+    """entries: {cdhash: hash type}"""
+    blob = struct.pack('<I', 1) + uuid.uuid4().bytes + struct.pack('<I', len(entries))
+    blob += b''.join(h + bytes((entries[h], 0)) for h in sorted(entries))
+    with open(path, 'wb') as f:
+        f.write(blob)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('-o', '--output')
@@ -101,10 +109,7 @@ def main():
     for f in walk(a.paths):
         for h, t in cdhashes(f):
             entries[h] = t
-    blob = struct.pack('<I', 1) + uuid.uuid4().bytes + struct.pack('<I', len(entries))
-    blob += b''.join(h + bytes((entries[h], 0)) for h in sorted(entries))
-    with open(a.output, 'wb') as f:
-        f.write(blob)
+    write(a.output, entries)
     print('%s: %d cdhashes' % (a.output, len(entries)))
     return 0
 
