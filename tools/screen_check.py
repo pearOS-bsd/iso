@@ -20,4 +20,6 @@ left = im.crop((0, 0, min(w, 500), 30)).convert('L'); bright_left = sum(1 for p 
 print('bright pixels in the left of the bar', bright_left)
 need_menu = len(sys.argv) > 3 and sys.argv[3] == 'desktop'       # the login window has the wallpaper too: the desktop is the one with the menu bar's text on the left
 if need_menu and bright_left < 80: sys.exit(1)
+# the default wallpaper is a bright one (mean 146 with the widgets and icons): with the menu bar's text there, a picture of many colours is the desktop
+if need_menu: sys.exit(0 if 12 < lum < 170 and colors > 400 else 1)
 sys.exit(0 if (12 < lum < 140 and (colors > 400 or bright > 150)) else 1)

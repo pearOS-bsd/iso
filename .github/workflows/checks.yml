@@ -37,6 +37,8 @@ jobs:
         run: sh test/langid.sh
       - name: No image without secinitd and containermanagerd (sandboxed programs abort without them)
         run: sh test/sandbox-daemons.sh
+      - name: Sandbox profiles of our own for the programs that do not start without one
+        run: sh test/sandbox-profiles.sh
       - name: cfprefsd is ours, the Mac's is not used
         run: sh test/cfprefsd-ours.sh
       - name: the font switch of the boot script

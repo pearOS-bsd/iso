@@ -1,0 +1,5 @@
+; pearOS' own sandbox profile of the pasteboard server (SPDX-License-Identifier: BSD-2-Clause).
+; The Mac's /usr/libexec/pboard enters the profile of this name at start and exits when libsandbox finds no file. The Mac's profile comes from
+; the owner's Mac (macdeps/system-resources.sh) and wsbsd_macdeps links it over this one. darwinator evaluates no profile yet.
+(version 1)
+(allow default)

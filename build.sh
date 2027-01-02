@@ -883,6 +883,9 @@ else
 	icusum="$(sha256 -q "$ROOT/usr/share/icu/icudt78l.dat" 2>/dev/null || sha256sum "$ROOT/usr/share/icu/icudt78l.dat" | cut -d' ' -f1)"
 	[ "$icusum" = "$ICU_DAT_SHA256" ] || { echo "image check failed: icudt78l.dat is not the pinned file ($icusum)"; exit 1; }
 fi
+# Sandbox profiles of our own for the programs that do not start without one (the Mac's pboard): the Mac's files of the cache disk are linked over them at boot
+install -d "$ROOT/System/Library/Sandbox/Profiles" && install -m 644 "$HERE"/data/sandbox/*.sb "$ROOT/System/Library/Sandbox/Profiles/" || { echo "sandbox profiles failed"; exit 1; }
+
 # FEATUREFLAGS=own (the default): /System/Library/FeatureFlags is written from data/featureflags/flags.tsv (the observed names and states of macOS 26.7.2, tools/featureflags.py),
 # not copied from the cache disk.  FEATUREFLAGS=mac: the image leaves the directory empty and boot/wsbsd_macdeps takes the Mac's files from the disk (wsbsd_featureflags=mac).
 FEATUREFLAGS="${FEATUREFLAGS:-own}"

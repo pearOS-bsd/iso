@@ -179,6 +179,9 @@ jobs:
           python3 -c "from PIL import Image; Image.open('/tmp/s.ppm').save('shots/final.png')" || true
           tail -50 serial.log || true
           [ $ok = 1 ] || { echo "the image did not reach a desktop"; exit 1; }
+          # a desktop whose programs crash in a loop can still show a picture: the kernel names every crash on the serial console
+          crashes=$(grep -a -c "exited on signal" serial.log || true)
+          [ "$crashes" -le 5 ] || { echo "$crashes crashes during the boot"; grep -a "exited on signal" serial.log | tail -20; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

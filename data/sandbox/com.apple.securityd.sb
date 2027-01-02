@@ -1,0 +1,5 @@
+; pearOS' own sandbox profile of securityd (SPDX-License-Identifier: BSD-2-Clause).
+; securityd asks for the profile of this name at start. The Mac's file, when the cache disk has it, is linked over this one by wsbsd_macdeps.
+; darwinator evaluates no profile yet.
+(version 1)
+(allow default)
