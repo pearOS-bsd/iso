@@ -436,6 +436,11 @@ else echo "NOTE: diskarbitrationd not built (needs dyld's build, IOKit and Syste
 METAL_DIR=$(pear_repo Metal "${METAL_DIR:-}") || METAL_DIR=""
 if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$METAL_DIR" ] && [ -f "$WSRV_DIR/macho-bsd.sh" ]; then
 	M="$WORK/wsmacho-out"
+	# the Objective-C of the server's Metal compositor takes the Foundation and CoreGraphics headers that try-appkit.sh puts in the header tree (its own compile test finds no AppKit here: only the headers matter)
+	if FND_H=$(pear_repo Foundation "$FOUNDATION_DIR") && CG_H=$(pear_repo CoreGraphics "$COREGRAPHICS_DIR"); then
+		env FOUNDATION_HEADERS="$FND_H/upstream/ravynos-Foundation/Headers/Foundation" CG_HEADERS="$CG_H/upstream/ravynos-CoreGraphics" PATH="/usr/local/llvm21/bin:$PATH" \
+			sh "$DYLD_DIR/tools/sdk/try-appkit.sh" "$WORK/oss" /nonexistent 0 >"$WORK/wsmacho-headers.log" 2>&1 || true
+	fi
 	if { IOKIT="$IOKIT_DIR" SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" sh "$WSRV_DIR/macho-bsd.sh" "$M" "$WORK/oss" \
 		&& sh "$IOKIT_DIR/hid-evdev/build-bsd.sh" "$M" "$WORK/oss" \
 		&& (cd "$WSRV_DIR" && gmake SKYLIGHT="$SKYLIGHT_DIR" METAL="$METAL_DIR" WindowServerDisplay WindowServerDisplay.fb) \
@@ -443,6 +448,7 @@ if [ -x "$ROOT/usr/libexec/pearos/dyld" ] && [ -n "$IOKIT_DIR" ] && [ -n "$METAL
 		&& python3 "$HERE/tools/pcodesign.py" -e "$IOKIT_DIR/hid-evdev/pear-hid-evdev.entitlements" -i com.pearos.hid-evdev "$M/pear-hid-evdev"; } >"$WORK/wsmacho.log" 2>&1; then
 		install -d "$ROOT/usr/libexec/pearos/wsmacho" "$ROOT/usr/libexec/pearos/jobs"
 		install -m 755 "$M/WindowServer" "$WSRV_DIR/WindowServerDisplay" "$WSRV_DIR/WindowServerDisplay.fb" "$ROOT/usr/libexec/pearos/wsmacho/"
+		install -m 644 "$M/compositor.metal" "$ROOT/usr/libexec/pearos/wsmacho/"	# the shaders of the Metal compositor (wsbsd_compositor="metal")
 		install -m 755 "$M/pear-hid-evdev" "$ROOT/usr/libexec/pearos/"
 		install -m 644 "$IOKIT_DIR/hid-evdev/launchd/com.pearos.hid-evdev.plist" "$ROOT/usr/libexec/pearos/jobs/"
 		echo "Mach-O WindowServer built"
