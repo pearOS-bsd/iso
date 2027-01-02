@@ -729,6 +729,19 @@ if [ -f "$METAL_DIR/driver/build-bsd.sh" ] && [ -d "$WORK/oss/sdk" ] && [ -d "$W
 		install -d "$ROOT/System/Library/Extensions"; rm -rf "$ROOT/System/Library/Extensions/PearMetalDriver.bundle"; cp -R "$WORK/mtl-out/PearMetalDriver.bundle" "$ROOT/System/Library/Extensions/"
 	else echo "NOTE: PearMetalDriver did not build (see $WORK/mtl.log)"; tail -5 "$WORK/mtl.log"; fi
 fi
+# reims-vgpu (github.com/pearOS-bsd/pear-metal-reims, GPL-2.0-or-later): in a virtual machine with reims' paravirtual GPU, the kernel module serves the device and
+# Apple's Metal.framework loads reims' own bundle from /Library/GPUBundles (its release asset, source beside it).  Without the device the module does nothing.
+if [ -d "$SYSDIR/dev/acpica" ] && pear_fetch pear-metal-reims "${PEAR_REIMS_REF:-main}" "$WORK/reims"; then
+	RB="https://github.com/pearOS-bsd/pear-metal-reims/releases/download/bundle-8188685/reims-graphics.bundle.tgz"
+	if (cd "$WORK/reims/kernel" && make SYSDIR="$SYSDIR" >"$WORK/reims.log" 2>&1) && [ -f "$(cd "$WORK/reims/kernel" && make -V .OBJDIR)/reimsgfx.ko" ] && fetch -q -o "$WORK/reims-bundle.tgz" "$RB"; then
+		install -d "$ROOT/boot/modules" "$ROOT/Library/GPUBundles" "$ROOT/usr/local/share/licenses/pear-metal-reims"
+		install -m 555 "$(cd "$WORK/reims/kernel" && make -V .OBJDIR)/reimsgfx.ko" "$ROOT/boot/modules/reimsgfx.ko"
+		tar -C "$ROOT/Library/GPUBundles" -xzf "$WORK/reims-bundle.tgz"
+		install -m 644 "$WORK/reims/LICENSE" "$ROOT/usr/local/share/licenses/pear-metal-reims/"
+		echo 'reimsgfx_load="YES"' >> "$ROOT/boot/loader.conf"
+		echo "reims GPU driver and bundle installed"
+	else echo "NOTE: the reims GPU driver did not build or its bundle was not fetched (see $WORK/reims.log)"; tail -5 "$WORK/reims.log"; fi
+fi
 # pearOS' own CFNetwork.framework (github.com/pearOS-bsd/CFNetwork framework/), in /usr/local/lib/pear-cfnetwork: wsbsd_cfnetwork="own" in pearos.conf makes the desktop use it
 # (boot/wsbsd_macdeps).  Built after everything else: it adds headers to dyld's tree (extend-sdk.sh, try-appkit.sh).
 CFN_DIR=$(pear_repo CFNetwork "$CFNETWORK_DIR") || CFN_DIR=""
