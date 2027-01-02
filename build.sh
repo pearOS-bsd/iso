@@ -354,9 +354,10 @@ if [ "${RUNTIME:-own}" = own ] && [ -x "$ROOT/usr/libexec/pearos/dyld" ]; then
 		echo "runtime libraries built: $(ls "$ROOT/usr/local/lib/pear-runtime" "$ROOT/usr/local/lib/pear-xpc" | tr '\n' ' ')"
 	else echo "NOTE: the runtime libraries did not build (see $WORK/runtime.log): the programs use the cache's"; tail -5 "$WORK/runtime.log"; fi
 fi
-# Our whole /usr/lib/system (libsystem tools/full.sh: dyld, libSystem.B re-exporting every library we have, libobjc, libc++), installed ASIDE in
-# /usr/share/pearos/system-root: nothing loads it by default.  It is what Apple's commands and early boot will run on without the Mac's cache.  SYSTEMLIBS=none leaves it out.
-if [ "${SYSTEMLIBS:-own}" = own ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] && [ -f "$LSYS_DIR/tools/full.sh" ]; then
+# Our whole /usr/lib/system (libsystem tools/full.sh: dyld, libSystem.B re-exporting every library we have, libobjc, libc++), staged in
+# /usr/share/pearos/system-root and, by default, installed as the image's own /usr/lib further down (tools/system-libs.sh): without the Mac's cache disk the
+# Mach-O programs run on it (boot/wsbsd_systemlibs).  SYSTEMLIBS=aside only stages it (nothing loads it), SYSTEMLIBS=none leaves it out.
+if [ "${SYSTEMLIBS:-own}" != none ] && [ -f "$WORK/runtime-out/libobjc.A.dylib" ] && [ -f "$LSYS_DIR/tools/full.sh" ]; then
 	rm -rf "$WORK/system-root"
 	if sh "$LSYS_DIR/tools/full.sh" "$DYLD_DIR" "$WORK/oss" "$WORK/system-root" "$DISP_DIR" "$XPC_DIR" "$CXX_DIR" "${LLVM_DIR:-$WORK/llvm-project}" "$OBJC_DIR" >"$WORK/system-root.log" 2>&1 && [ ! -s "$WORK/system-root/usr/lib/system/imports-missing.txt" ]; then
 		install -d "$ROOT/usr/share/pearos/system-root/usr"; cp -R "$WORK/system-root/usr/lib" "$ROOT/usr/share/pearos/system-root/usr/"; echo "system libraries built: $(ls "$WORK/system-root/usr/lib/system/"*.dylib | wc -l | tr -d ' ') under /usr/share/pearos/system-root"
@@ -534,10 +535,10 @@ if [ -n "$SEC_DIR" ] && [ -f "$SEC_DIR/build.sh" ] && [ -d "$WORK/oss/sdk" ] && 
 		else echo "NOTE: Security/install.sh failed (see $WORK/sec.log)"; tail -5 "$WORK/sec.log"; fi
 	else echo "NOTE: trustd did not build (see $WORK/sec.log): the Mac's Security.framework answers -26276 to SecTrustEvaluate"; tail -5 "$WORK/sec.log"; fi
 else echo "NOTE: trustd, secd and securityd not built (need the Security repository, dyld's build tree and llvm21)"; fi
-# com.apple.bsd.dirhelper; started at boot by wsbsd_launchd when the module runs Mach-O files through a real dyld.
+# com.apple.bsd.dirhelper; installed below as /sbin/launchd, process 1 (launchd-mach is its other name: `launchd-mach -l` adds services to it).
 if [ -x /usr/local/llvm21/bin/ld64.lld ] && [ -d "$D_DIR/darwin/launchd" ]; then
 	if (cd "$D_DIR/darwin/launchd" && make clean >/dev/null 2>&1; make >"$WORK/launchd.log" 2>&1); then
-		install -d "$ROOT/usr/libexec/pearos" && install -m 755 "$D_DIR/darwin/launchd/launchd" "$ROOT/usr/libexec/pearos/launchd-mach"; install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/local/libexec/mkfolders.sh"
+		install -d "$ROOT/usr/libexec/pearos" && ln -sfn /sbin/launchd "$ROOT/usr/libexec/pearos/launchd-mach"; install -m 755 "$D_DIR/darwin/launchd/mkfolders.sh" "$ROOT/usr/local/libexec/mkfolders.sh"
 		echo "launchd built"
 		if (cd "$D_DIR/darwin/notifyd" && make clean >/dev/null 2>&1; make >"$WORK/notifyd.log" 2>&1); then
 			install -d "$ROOT/usr/sbin"; install -m 755 "$D_DIR/darwin/notifyd/notifyd" "$ROOT/usr/sbin/notifyd"; echo "notifyd built"
@@ -796,12 +797,23 @@ if [ -n "$APPLE_CMDS" ]; then
 		sh "$HERE/tools/system-root-login.sh" "$S" "$APPLE_CMDS/root" "$WORK/sec-root" "$SEC_DIR" || { echo "image check failed: su and PAM of the system root"; exit 1; }
 	else echo "NOTE: no su in the system root (needs its OpenDirectory.framework, the PAM modules and su of cmds)"; fi
 fi
+# pearOS' system libraries become the image's /usr/lib (after everything that fills the system root and the launch agents)
+case "${SYSTEMLIBS:-own}" in
+own)	if [ -f "$ROOT/usr/share/pearos/system-root/usr/lib/libSystem.B.dylib" ]; then sh "$HERE/tools/system-libs.sh" "$ROOT" || exit 1
+	elif [ -z "${PEAR_ALLOW_PARTIAL:-}" ]; then echo "ERROR: pearOS' system libraries are not built (see $WORK/system-root.log and $WORK/runtime.log); SYSTEMLIBS=none or PEAR_ALLOW_PARTIAL=1 goes on without"; exit 1; fi ;;
+aside|none) ;;
+*)	echo "SYSTEMLIBS must be own, aside or none"; exit 1 ;;
+esac
 # the rescue watchdog (docs/development/RESCUE.md): base system only, needs no cache disk; the same file is the command pearos-rescue (trigger | status | logs)
 install -d "$ROOT/usr/sbin"
 # launchd as process 1 (docs development/LAUNCHD-PID1.md): the native /sbin/launchd (d/darwin/launchd/pid1), its boot tasks, daemons and scripts.
 # The loader starts it (init_path, overlay/boot/loader.conf); FreeBSD's rc(8) is taken out below (launchd/no-rc.sh).
 [ -d "$D_DIR/darwin/launchd/pid1" ] && make -C "$D_DIR/darwin/launchd/pid1" clean launchd >"$WORK/pid1.log" 2>&1 || { echo "launchd (process 1) did not build"; tail -20 "$WORK/pid1.log"; exit 1; }
-sh "$HERE/launchd/install.sh" "$ROOT" "$D_DIR/darwin/launchd/pid1/launchd" || { echo "launchd files not installed"; exit 1; }
+# process 1 is the one launchd, a Mach-O program on pearOS' dyld and libSystem (tools/system-libs.sh above); the static native program of pid1/ stays as
+# /sbin/launchd.fbsd, the next entry of init_path, for a kernel that cannot start the Mach-O one
+[ -x "$D_DIR/darwin/launchd/launchd" ] && [ -f "$ROOT/usr/share/pearos/system-libs.list" ] || { echo "launchd (Mach-O) or the system libraries are missing"; tail -20 "$WORK/launchd.log"; exit 1; }
+sh "$HERE/launchd/install.sh" "$ROOT" "$D_DIR/darwin/launchd/launchd" || { echo "launchd files not installed"; exit 1; }
+install -m 555 "$D_DIR/darwin/launchd/pid1/launchd" "$ROOT/sbin/launchd.fbsd"
 [ "$APPLE_CMDS_PATH" = yes ] || for f in "$ROOT/etc/pearos.conf" "$ROOT/private/etc/pearos.conf"; do [ -f "$f" ] && [ ! -L "$f" ] && echo 'wsbsd_applecmds_enable="NO"	# the commands stay out of the PATH (APPLE_CMDS=DIR puts them there)' >> "$f"; done
 # no text login on the screen: the window server owns it (the serial console keeps its login)
 for d in etc private/etc; do sed -i '' -E 's/^(ttyv[0-9a-f]+[[:space:]].*[[:space:]])(onifexists|on)([[:space:]]|$)/\1off\3/' "$ROOT/$d/ttys"; done

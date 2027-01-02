@@ -1,0 +1,30 @@
+#!/bin/sh
+# pearOS' own system libraries (/usr/lib/system, libSystem, dyld: tools/system-libs.sh put them in the image) run the Mach-O programs when there is no
+# Mac cache disk: darwinator loads them through /usr/lib/dyld, with no shared cache.  With the cache disk, boot/wsbsd_macdeps hides these files and
+# nothing here changes anything.
+# Switch back (the ELF launcher at /usr/lib/dyld and machrun for Mach-O files, as before): wsbsd_systemlibs_enable="NO" in /etc/pearos.conf,
+# or pearos.systemlibs="NO" at the loader (/boot/loader.conf or the loader prompt).
+. /usr/libexec/pearos/boot/common.sh
+name="wsbsd_systemlibs"
+LIST=/usr/share/pearos/system-libs.list
+wsbsd_systemlibs_off()
+{
+	# a file on a file: nullfs puts the ELF launcher back over our dyld; the libraries in /usr/lib are Mach-O and no ELF program looks at them
+	mount -p | awk '$2 == "/usr/lib/dyld"' | grep -q . || mount -t nullfs /usr/local/libexec/dyld /usr/lib/dyld
+	echo "wsbsd_systemlibs: off (/usr/lib/dyld is the ELF launcher)"
+}
+wsbsd_systemlibs_start()
+{
+	[ -s $LIST ] || return 0
+	# the Mac's cache disk is in place (wsbsd_macdeps mounted its /usr/lib): not our case
+	mount -p | awk '$2 == "/usr/lib"' | grep -q . && return 0
+	case "$(kenv -q pearos.systemlibs 2>/dev/null)" in [Nn][Oo]|0) wsbsd_systemlibs_off; return 0 ;; esac
+	case "$wsbsd_systemlibs_enable" in [Nn][Oo]) wsbsd_systemlibs_off; return 0 ;; esac
+	kldstat -q -m darwinator || kldload darwinator 2>/dev/null || { echo "wsbsd_systemlibs: darwinator is not available"; wsbsd_systemlibs_off; return 1; }
+	sysctl kern.darwinator.dyld=1 kern.darwinator.use_cache=0 >/dev/null || { wsbsd_systemlibs_off; return 1; }
+	binmiscctl disable macho64 >/dev/null 2>&1; binmiscctl disable machofat >/dev/null 2>&1
+	echo "wsbsd_systemlibs: Mach-O programs run on pearOS' /usr/lib (no shared cache)"
+}
+: ${wsbsd_systemlibs_enable:=YES}
+# "start" with the setting NO has work to do (the switch back), so the check of boot_run is not used
+case "${1:-start}" in start) wsbsd_systemlibs_start ;; *) boot_run "$@" ;; esac

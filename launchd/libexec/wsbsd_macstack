@@ -18,9 +18,7 @@ wsbsd_macstack_start()
 	( # in the background: the session has to be on the screen first, and the stack needs seconds to be ready (a panel started earlier waits for a reply that never comes)
 	  WS_SOCKET=/var/run/WindowServer.sock; export WS_SOCKET
 	  i=0; while [ $i -lt 90 ] && [ ! -S $WS_SOCKET ]; do sleep 1; i=$((i+1)); done
-	  # with the Mac window server the launchd of the start stays for the whole run, as on a Mac (the window server and the HID event system are registered with it): the
-	  # services of the session are added to it (`launchd-mach -l`).  Else it is started again with all of them.
-	  [ -e /var/run/wsbsd/ws.macho ] || { [ -f /var/run/launchd.pid ] && kill "$(cat /var/run/launchd.pid)" 2>/dev/null; pkill -x launchd-mach 2>/dev/null; sleep 1; }
+	  # one launchd from boot to shutdown, process 1, as on a Mac: the services of the session are added to it (`launchd-mach -l`, launchd-mach = /sbin/launchd)
 	  [ -x /usr/libexec/pearos/mkfolders.sh ] && /usr/libexec/pearos/mkfolders.sh 2>/dev/null
 	  # the data volume where a Mac has it: the root mounted again at /System/Volumes/Data (darwinator gives its files the Mac's data-volume device, 0x1000009; coreservicesd's FileIDTree and lsregister need it)
 	  mkdir -p /System/Volumes/Data 2>/dev/null; [ -d /System/Volumes/Data ] && ! mount -p | awk '$2 == "/System/Volumes/Data"' | grep -q . && mount -t nullfs / /System/Volumes/Data 2>/dev/null
@@ -49,7 +47,7 @@ wsbsd_macstack_start()
 	  CL=$(cat /tmp/big/dyld-library-path 2>/dev/null)
 	  # pearOS' Security.framework (wsbsd_security, boot/wsbsd_macdeps)
 	  [ -s /tmp/big/dyld-framework-path ] && export DYLD_FRAMEWORK_PATH=$(cat /tmp/big/dyld-framework-path)
-	  [ -e /var/run/wsbsd/ws.macho ] && set -- -l "$@"
+	  set -- -l "$@"
 	  ( cd /tmp; [ -n "$CL" ] && export DYLD_LIBRARY_PATH=$CL; exec /usr/libexec/pearos/launchd-mach "$@" ) >/var/log/launchd-stack.log 2>&1 &
 	  echo $! > /var/run/wsbsd_macstack.pid
 	  sleep 30
