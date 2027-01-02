@@ -956,6 +956,17 @@ python3 "$HERE/tools/macfs.py" verify "$ROOT" "$HERE/manifest" "$WORK/apps-loop/
 # the loader has the role of the Mac's boot.efi: at its path too (development/BOOT.md)
 [ "$ARCH" = amd64 ] && install -d "$ROOT/System/Library/CoreServices" && install -m 444 "$ROOT/boot/loader.efi" "$ROOT/System/Library/CoreServices/boot.efi"
 
+# Code signatures (development/CODE-SIGNING.md): every Mach-O of the image is signed (ad hoc; signatures that are there stay) and their cdhashes are the static trust cache,
+# which the loader hands to the kernel: what the image has is a platform binary, as what is in a Mac's trust cache.  After every step that puts or changes a program in the root.
+python3 "$HERE/tools/signall.py" -o "$ROOT/boot/darwinator.tc" "$ROOT" || { echo "signing the image failed"; [ -n "${PEAR_ALLOW_PARTIAL:-}" ] || exit 1; }
+cat >> "$ROOT/boot/loader.conf" <<'TC'
+# the static trust cache, and no more of them later
+darwinator_tc_load="YES"
+darwinator_tc_name="/boot/darwinator.tc"
+darwinator_tc_type="darwinator_trustcache"
+kern.darwinator.trustcache_lock="1"
+TC
+
 # ROOT_ONLY=1: stop at the finished root tree ($WORK/root), no EFI partition and no ISO (to boot the tree from a UFS disk in a VM)
 if [ -n "$ROOT_ONLY" ]; then echo "ROOT_ONLY: the root tree is $ROOT"; exit 0; fi
 
