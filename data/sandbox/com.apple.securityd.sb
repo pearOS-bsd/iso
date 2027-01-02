@@ -1,5 +1,20 @@
 ; pearOS' own sandbox profile of securityd (SPDX-License-Identifier: BSD-2-Clause).
 ; securityd asks for the profile of this name at start. The Mac's file, when the cache disk has it, is linked over this one by wsbsd_macdeps.
-; darwinator evaluates no profile yet.
+; The keychain server reads files, writes the keychains, its databases and temporary folders, and runs no other program.
 (version 1)
-(allow default)
+(deny default)
+(allow file-read*)
+(allow file-write* (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/var/folders") (subpath "/tmp")
+	(subpath "/library/keychains")
+	(regex #"^/(private/)?var/(db|keybags|keychains|run|root/library)(/|$)")
+	(regex #"^/users/[^/]+/library/(keychains|caches|preferences)(/|$)")
+	(literal "/dev/null"))
+(allow mach-lookup)
+(allow mach-register)
+(allow ipc-posix-shm*)
+(allow ipc-posix-sem*)
+(allow sysctl-read)
+(allow signal (target self))
+(allow network* (local unix-socket))
+(allow network* (remote unix-socket))
+(allow system-socket)
